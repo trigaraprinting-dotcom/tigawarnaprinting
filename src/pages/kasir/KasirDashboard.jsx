@@ -88,9 +88,10 @@ export const KasirDashboard = () => {
                     doneOrders;
 
   const filtered = tableData.filter(o => {
+    const productText = o.items && o.items.length > 0 ? o.items.map(i => i.product_name).join(' ') : (o.product_name || '');
     const matchSearch = !search ||
       o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-      o.product_name?.toLowerCase().includes(search.toLowerCase());
+      productText?.toLowerCase().includes(search.toLowerCase());
     return matchSearch;
   });
 
@@ -244,7 +245,7 @@ export const KasirDashboard = () => {
                         </div>
                         
                         <h4 className="font-extrabold text-[#1A1D1B] text-[15px] leading-snug line-clamp-2 mb-1">{o.customer_name}</h4>
-                        <p className="text-[11px] font-semibold text-slate-500 mb-4 truncate">{o.product_name}</p>
+                        <p className="text-[11px] font-semibold text-slate-500 mb-4 truncate">{(o.items && o.items.length>0) ? o.items.map(i => i.product_name).join(', ') : o.product_name}</p>
                         
                         <div className="mt-auto pt-3 border-t border-slate-100 flex items-end justify-between">
                            <div>
@@ -333,8 +334,8 @@ export const KasirDashboard = () => {
                           <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
                             <td className="px-6 py-4">
                                <p className="font-bold text-[#1A1D1B] text-[13px] leading-tight">{order.customer_name}</p>
-                               <p className="text-[11px] font-semibold text-slate-400 truncate max-w-[200px] mt-0.5">{order.product_name}</p>
-                               <p className="text-[10px] text-slate-400 mt-1">{order.quantity} {order.product_unit} • {formatDate(order.created_at)}</p>
+                               <p className="text-[11px] font-semibold text-slate-400 truncate max-w-[200px] mt-0.5">{(order.items && order.items.length>0) ? order.items.map(i => i.product_name).join(', ') : order.product_name}</p>
+                               <p className="text-[10px] text-slate-400 mt-1">{(order.items && order.items.length>0) ? order.items.reduce((s,it)=>s+Number(it.quantity||0),0) : order.quantity} {order.product_unit || ''} • {formatDate(order.created_at)}</p>
                             </td>
                             <td className="px-6 py-4">
                               <div className="scale-90 origin-left mb-1"><StatusBadge status={order.status} /></div>
@@ -402,7 +403,6 @@ export const KasirDashboard = () => {
 
         </div> {/* End KIRI */}
 
-        {/* Ã¢â€â‚¬Ã¢â€â‚¬ KANAN: Statistic & Sidebar Ã¢â€â‚¬Ã¢â€â‚¬ */}
         <div className="w-full xl:w-[320px] 2xl:w-[340px] shrink-0 space-y-6 flex flex-col">
           
           {/* Profile + Circular Stat */}

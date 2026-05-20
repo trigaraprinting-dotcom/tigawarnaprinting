@@ -76,8 +76,8 @@ export const KasirPelunasan = () => {
                       <td className="px-6 py-4 text-[#646A66] font-semibold">{idx + 1}</td>
                       <td className="px-6 py-4 font-bold text-[#1A1D1B]">{order.customer_name}</td>
                       <td className="px-6 py-4">
-                        <p className="font-semibold text-[#1A1D1B] max-w-[160px] truncate">{order.product_name}</p>
-                        <p className="text-xs text-[#646A66]">{order.quantity} {order.product_unit}</p>
+                        <p className="font-semibold text-[#1A1D1B] max-w-[160px] truncate">{(order.items && order.items.length>0) ? order.items.map(i=>i.product_name).join(', ') : order.product_name}</p>
+                        <p className="text-xs text-[#646A66]">{(order.items && order.items.length>0) ? order.items.reduce((s,it)=>s+Number(it.quantity||0),0) : order.quantity} {order.product_unit || ''}</p>
                       </td>
                       <td className="px-6 py-4 font-extrabold text-[#1A1D1B]">{formatRupiah(order.total_price)}</td>
                       <td className="px-6 py-4 font-extrabold text-red-600">

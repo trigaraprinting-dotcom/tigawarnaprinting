@@ -40,7 +40,11 @@ export const useOrderActions = () => {
     setIsUpdating(true);
     try {
       const id = await createOrder(orderData);
-      await logActivity('CREATE_ORDER', `Membuat pesanan baru: ${orderData.product_name} (${orderData.quantity} ${orderData.product_unit}) untuk ${orderData.customer_name}`, { email: user?.email, role });
+      // build readable summary for multi-item orders
+      const summary = orderData.items && orderData.items.length > 0
+        ? `${orderData.items.length} item - ${orderData.items.map(it => `${it.product_name} x${it.quantity}`).join(', ')}`
+        : `${orderData.product_name} (${orderData.quantity} ${orderData.product_unit})`;
+      await logActivity('CREATE_ORDER', `Membuat pesanan baru: ${summary} untuk ${orderData.customer_name}`, { email: user?.email, role });
       setIsUpdating(false);
       return id;
     } catch (err) {
@@ -54,7 +58,10 @@ export const useOrderActions = () => {
     setIsUpdating(true);
     try {
       await updateOrder(orderId, orderData);
-      await logActivity('UPDATE_ORDER', `Mengubah pesanan: ${orderData.product_name} untuk ${orderData.customer_name}`, { email: user?.email, role });
+      const summary = orderData.items && orderData.items.length > 0
+        ? `${orderData.items.length} item - ${orderData.items.map(it => `${it.product_name} x${it.quantity}`).join(', ')}`
+        : `${orderData.product_name} (${orderData.quantity} ${orderData.product_unit})`;
+      await logActivity('UPDATE_ORDER', `Mengubah pesanan: ${summary} untuk ${orderData.customer_name}`, { email: user?.email, role });
       setIsUpdating(false);
       return true;
     } catch (err) {

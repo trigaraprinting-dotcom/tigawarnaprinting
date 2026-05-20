@@ -4,7 +4,7 @@ const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
 const Row = ({ label, val }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '56px 6px 1fr', lineHeight: '1.25' }}>
+  <div style={{ display: 'grid', gridTemplateColumns: '60px 6px 1fr', lineHeight: '1.15' }}>
     <span>{label}</span><span>:</span><span style={{ wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
@@ -30,15 +30,25 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   const total    = Number(orderToPrint.total_price || 0);
   const dp       = Number(orderToPrint.dp_amount || 0);
   const sisa     = total - dp;
-
   const printTotal   = total - Number(orderToPrint.design_price || 0);
-  const unitPrice    = Math.round(printTotal / Math.max(1, orderToPrint.quantity));
+  const unitPrice    = Math.round(printTotal / Math.max(1, orderToPrint.quantity || 1));
+
+  const calcItemTotal = (it) => {
+    const harga = Number(it.harga_satuan || it.product_sell_price || 0);
+    const qty = Number(it.quantity || 0) || 1;
+    const p = Number(it.panjang || 0) || 0;
+    const l = Number(it.lebar || 0) || 0;
+    if (p > 0 && l > 0) {
+      return (p * l) * harga * qty;
+    }
+    return harga * qty;
+  };
 
   const S = {
-    wrap:    { fontSize: '7.5pt', fontFamily: "'Courier New', Courier, monospace", lineHeight: '1.25', color: '#000' },
+    wrap:    { fontSize: '8pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: '600', lineHeight: '1.15', color: '#000' },
     center:  { textAlign: 'center' },
-    dash:    { borderBottom: '1px dashed #000', margin: '4px 0' },
-    section: { marginBottom: '3px' },
+    dash:    { borderBottom: '1px dashed #000', margin: '3px 0' },
+    section: { marginBottom: '2px' },
     tiny:    { fontSize: '7pt' },
   };
 
@@ -48,8 +58,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* HEADER */}
         <div style={{ ...S.center, marginBottom: '4px' }}>
-          <div style={{ fontWeight: '600', fontSize: '9pt', letterSpacing: '1px' }}>TIGA WARNA ADV</div>
-          <div style={{ ...S.tiny, lineHeight: '1.3', marginTop: '1px' }}>
+          <div style={{ fontWeight: '700', fontSize: '10pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
+          <div style={{ ...S.tiny, lineHeight: '1.15', marginTop: '1px' }}>
             Jl. Sultan Agung No. 52, Cokoleo,<br />Kepanjen, Kab. Malang Jawa Timur
           </div>
         </div>
@@ -70,29 +80,74 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* ITEMS */}
         <div style={S.section}>
-          <div style={{ textTransform: 'uppercase', fontWeight: '700' }}>
-            1. {orderToPrint.product_name}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-            <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
-            <span>{formatRupiah(printTotal)}</span>
-          </div>
-
-          {orderToPrint.needs_design && orderToPrint.design_price > 0 && (
+          {(orderToPrint.items && orderToPrint.items.length > 0) ? (
+            orderToPrint.items.map((it, idx) => (
+              <div key={idx} style={{ marginBottom: '4px' }}>
+                <div style={{ fontWeight: '700' }}>{idx+1}. {it.product_name}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                  <span>{formatRupiah(Number(it.harga_satuan || it.product_sell_price || 0))} x{it.quantity}</span>
+                  <span>{formatRupiah(calcItemTotal(it))}</span>
+                </div>
+              </div>
+            ))
+          ) : (
             <>
-              <div style={{ fontWeight: '700' }}>2. JASA DESAIN</div>
+              <div style={{ textTransform: 'uppercase', fontWeight: '700' }}>
+                1. {orderToPrint.product_name}
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                <span>{formatRupiah(orderToPrint.design_price)} x1</span>
-                <span>{formatRupiah(orderToPrint.design_price)}</span>
+                <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
+                <span>{formatRupiah(printTotal)}</span>
               </div>
             </>
           )}
 
-          {orderToPrint.ongkos_potong > 0 && (
+          {/* Jasa Desain (Aggregated) */}
+          {(() => {
+            const designItems = orderToPrint.items?.filter(it => it.needs_design && Number(it.design_price) > 0) || [];
+            const legacyDesign = orderToPrint.needs_design ? Number(orderToPrint.design_price) : 0;
+            const totalDesign = designItems.length > 0 
+                ? designItems.reduce((s, it) => s + Number(it.design_price), 0)
+                : legacyDesign;
+            
+            const qty = designItems.length > 0 ? designItems.length : (legacyDesign > 0 ? 1 : 0);
+
+            if (totalDesign > 0) {
+              return (
+                <React.Fragment>
+                  <div style={{ fontWeight: '700' }}>JASA DESAIN</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                    <span>Jasa Desain x{qty}</span>
+                    <span>{formatRupiah(totalDesign)}</span>
+                  </div>
+                </React.Fragment>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Multi-item ongkos_potong */}
+          {(() => {
+            const cuttingItems = orderToPrint.items?.filter(it => Number(it.ongkos_potong) > 0) || [];
+            const totalCutting = cuttingItems.reduce((s, it) => s + Number(it.ongkos_potong), 0);
+            if (totalCutting > 0) {
+              return (
+                <React.Fragment>
+                  <div style={{ fontWeight: '700' }}>JASA CUTTING</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                    <span>Jasa Cutting x{cuttingItems.length}</span>
+                    <span>{formatRupiah(totalCutting)}</span>
+                  </div>
+                </React.Fragment>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Legacy order-level ongkos_potong fallback */}
+          {(!orderToPrint.items || orderToPrint.items.length === 0) && orderToPrint.ongkos_potong > 0 && (
             <>
-              <div style={{ fontWeight: '700' }}>
-                {orderToPrint.needs_design && orderToPrint.design_price > 0 ? '3' : '2'}. JASA CUTTING
-              </div>
+              <div style={{ fontWeight: '700' }}>JASA CUTTING</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
                 <span>{formatRupiah(orderToPrint.ongkos_potong)} x1</span>
                 <span>{formatRupiah(orderToPrint.ongkos_potong)}</span>
@@ -160,7 +215,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         )}
 
         {/* DISCLAIMER */}
-        <div style={{ ...S.center, ...S.tiny, lineHeight: '1.3', marginTop: '3px' }}>
+        <div style={{ ...S.center, ...S.tiny, lineHeight: '1.15', marginTop: '3px' }}>
           periksa kembali pesanan anda. kesalahan pemesanan
           karena kelalaian customer tidak dapat dikembalikan.
           invoice hilang dikenakan biaya cetak ulang struk

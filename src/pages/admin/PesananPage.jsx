@@ -55,9 +55,10 @@ export const PesananPage = () => {
 
   const filtered = useMemo(() => {
     return orders.filter(o => {
+      const productText = o.items && o.items.length > 0 ? o.items.map(i => i.product_name).join(' ') : (o.product_name || '');
       const matchSearch = !search ||
         o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-        o.product_name?.toLowerCase().includes(search.toLowerCase());
+        productText?.toLowerCase().includes(search.toLowerCase());
       const matchStatus = !filterStatus || o.status === filterStatus;
       return matchSearch && matchStatus;
     });
@@ -158,8 +159,8 @@ export const PesananPage = () => {
                       <p className="text-xs text-[#646A66] mt-0.5">{order.customer_phone}</p>
                     </td>
                     <td className="px-6 py-4">
-                      <p className="font-semibold text-[#1A1D1B] max-w-[180px] truncate">{order.product_name}</p>
-                      <p className="text-xs text-[#646A66] mt-0.5">{order.quantity} {order.product_unit}</p>
+                      <p className="font-semibold text-[#1A1D1B] max-w-[180px] truncate">{(order.items && order.items.length > 0) ? order.items.map(i => i.product_name).join(', ') : order.product_name}</p>
+                      <p className="text-xs text-[#646A66] mt-0.5">{(order.items && order.items.length > 0) ? order.items.reduce((s,it) => s + Number(it.quantity || 0), 0) : order.quantity} {order.product_unit || ''}</p>
                     </td>
                     <td className="px-6 py-4">
                       <p className="text-xs font-semibold text-[#1A1D1B] max-w-[180px] truncate">
@@ -225,9 +226,9 @@ export const PesananPage = () => {
               <InfoRow label="No. Invoice" value={getInvoiceNumber(selectedOrder)} />
               <InfoRow label="Klien" value={selectedOrder.customer_name} />
               <InfoRow label="No. HP" value={selectedOrder.customer_phone || '-'} />
-              <InfoRow label="Produk" value={selectedOrder.product_name} />
+              <InfoRow label="Produk" value={(selectedOrder.items && selectedOrder.items.length > 0) ? selectedOrder.items.map(i => `${i.product_name} x${i.quantity}`).join(', ') : selectedOrder.product_name} />
               <InfoRow label="Nama File" value={selectedOrder.file_name || '-'} />
-              <InfoRow label="Qty" value={`${selectedOrder.quantity} ${selectedOrder.product_unit}`} />
+              <InfoRow label="Qty" value={`${(selectedOrder.items && selectedOrder.items.length>0) ? selectedOrder.items.reduce((s,it) => s + Number(it.quantity || 0), 0) : selectedOrder.quantity} ${selectedOrder.product_unit || ''}`} />
               <InfoRow label="Jasa Desain" value={selectedOrder.needs_design ? `Ya (${formatRupiah(selectedOrder.design_price)}) - ${selectedOrder.designer_email}` : 'Tidak'} />
               <InfoRow label="Total Harga" value={formatRupiah(selectedOrder.total_price)} highlight />
               {isAdmin && <InfoRow label="Profit" value={selectedOrder.profit ? formatRupiah(selectedOrder.profit) : '-'} />}

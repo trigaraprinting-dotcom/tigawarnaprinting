@@ -10,6 +10,7 @@ const EMPTY_ORDER = {
   customer_name: '',
   customer_phone: '',
   kategori_produk: '',
+  // legacy single-item fields kept for backward compatibility
   product_name: '',
   product_jenis_ukuran: '',
   product_satuan: '',
@@ -25,6 +26,8 @@ const EMPTY_ORDER = {
   total_price: '',
   dp_amount: '',
   notes: '',
+  // new: allow multiple items
+  items: [],
 };
 
 export const InputPesanan = () => {
@@ -32,6 +35,23 @@ export const InputPesanan = () => {
   const { addOrder, isUpdating } = useOrderActions();
   const { user } = useAuth();
   const [form, setForm] = useState(EMPTY_ORDER);
+  const [currentItem, setCurrentItem] = useState({
+    kategori_produk: '',
+    product_name: '',
+    product_jenis_ukuran: '',
+    product_satuan: '',
+    harga_satuan: '',
+    quantity: 1,
+    panjang: '',
+    lebar: '',
+    ongkos_potong: 0,
+    product_cost_per_unit: 0,
+    file_name: '',
+    needs_design: false,
+    designer_email: '',
+    design_price: '',
+  });
+  const [editingIndex, setEditingIndex] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [designers, setDesigners] = useState([]);
@@ -76,6 +96,54 @@ export const InputPesanan = () => {
     }));
   };
 
+  const addCurrentItem = () => {
+    if (!currentItem.product_name || !currentItem.quantity) return;
+    setForm(f => {
+      let newItems = [...(f.items || [])];
+      if (editingIndex !== null) {
+        newItems[editingIndex] = { ...currentItem };
+      } else {
+        newItems.push({ ...currentItem });
+      }
+      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems) };
+    });
+    // reset current item
+    setCurrentItem({ kategori_produk: form.kategori_produk, product_name: '', product_jenis_ukuran: '', product_satuan: '', harga_satuan: '', quantity: 1, panjang: '', lebar: '', ongkos_potong: 0, product_cost_per_unit: 0, file_name: '', needs_design: false, designer_email: '', design_price: '' });
+    setEditingIndex(null);
+  };
+
+  const removeItem = (index) => {
+    setForm(f => {
+      const newItems = [...(f.items || [])];
+      newItems.splice(index, 1);
+      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems) };
+    });
+    if (editingIndex === index) {
+      setEditingIndex(null);
+      setCurrentItem(it => ({ ...it, product_name: '', quantity: 1, file_name: '', needs_design: false }));
+    }
+  };
+
+  const editItem = (index) => {
+    const itemToEdit = form.items[index];
+    setCurrentItem({
+      ...itemToEdit,
+      product_jenis_ukuran: itemToEdit.product_jenis_ukuran || '',
+      product_satuan: itemToEdit.product_satuan || '',
+      product_cost_per_unit: itemToEdit.product_cost_per_unit || 0,
+      ongkos_potong: itemToEdit.ongkos_potong || 0,
+      file_name: itemToEdit.file_name || '',
+      needs_design: itemToEdit.needs_design || false,
+      designer_email: itemToEdit.designer_email || '',
+      design_price: itemToEdit.design_price || '',
+    });
+    const prodRef = products.find(p => p.nama === itemToEdit.product_name);
+    if (prodRef) {
+      setForm(f => ({ ...f, kategori_produk: prodRef.kategori }));
+    }
+    setEditingIndex(index);
+  };
+
   /**
    * Formula baru:
    *   - Jika ada dimensi (panjang & lebar): luas × hargaDasar × qty
@@ -83,26 +151,30 @@ export const InputPesanan = () => {
    *   + ongkos_potong (opsional, hanya satuan Lembar)
    *   + design_price (jika butuh desain)
    */
-  const calculateTotal = (newForm) => {
-    const hargaDasarNum = Number(newForm.harga_satuan) || 0;
-    const qtyNum = Number(newForm.quantity) || 0;
-    const p = Number(newForm.panjang) || 0;
-    const l = Number(newForm.lebar) || 0;
-    const ongkosPotongNum = Number(newForm.ongkos_potong) || 0;
-    const designPriceNum = newForm.needs_design ? (Number(newForm.design_price) || 0) : 0;
+  const calculateItemTotal = (item) => {
+    const hargaDasarNum = Number(item.harga_satuan) || 0;
+    const qtyNum = Number(item.quantity) || 0;
+    const p = Number(item.panjang) || 0;
+    const l = Number(item.lebar) || 0;
 
     let baseCost = 0;
     if (p > 0 && l > 0) {
-      // Ada dimensi: luas × harga dasar × qty
       const luas = p * l;
       baseCost = luas * hargaDasarNum * qtyNum;
     } else {
-      // Tidak ada dimensi (Pcs/Lembar/dll): harga dasar × qty
       baseCost = hargaDasarNum * qtyNum;
     }
 
-    newForm.total_price = (baseCost + ongkosPotongNum + designPriceNum) || '';
-    return newForm;
+    return baseCost;
+  };
+
+  const calculateOrderTotal = (items) => {
+    return (items || []).reduce((s, it) => {
+      const itemBase = calculateItemTotal(it);
+      const ongkos = Number(it.ongkos_potong) || 0;
+      const design = it.needs_design ? (Number(it.design_price) || 0) : 0;
+      return s + itemBase + ongkos + design;
+    }, 0);
   };
 
   const handleProductChange = (val) => {
@@ -112,8 +184,8 @@ export const InputPesanan = () => {
     const jenis = selectedProd ? selectedProd.jenis_ukuran : '';
     const satuan = selectedProd ? selectedProd.satuan : '';
 
-    setForm(f => calculateTotal({
-      ...f,
+    setCurrentItem(it => ({
+      ...it,
       product_name: val,
       harga_satuan: harga,
       product_cost_per_unit: modal,
@@ -121,76 +193,106 @@ export const InputPesanan = () => {
       product_satuan: satuan,
       panjang: '',
       lebar: '',
-      ongkos_potong: '',
+      ongkos_potong: 0,
+      product_id: selectedProd?.id || null,
     }));
+    // update category on current item too
+    setForm(f => ({ ...f, kategori_produk: f.kategori_produk }));
   };
 
   const availableProducts = products.filter(p => p.kategori === form.kategori_produk);
 
-  const needsDimensions = ['Meter (m)', 'Centimeter (cm)', 'Custom'].includes(form.product_jenis_ukuran);
-  const dimUnit = form.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm';
-  const isLembar = form.product_satuan === 'Lembar';
+  const needsDimensions = ['Meter (m)', 'Centimeter (cm)', 'Custom'].includes(currentItem.product_jenis_ukuran);
+  const dimUnit = currentItem.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm';
+  const isLembar = currentItem.product_satuan === 'Lembar';
 
   // Derived values for display
-  const p = Number(form.panjang) || 0;
-  const l = Number(form.lebar) || 0;
+  const p = Number(currentItem.panjang || form.panjang) || 0;
+  const l = Number(currentItem.lebar || form.lebar) || 0;
   const luas = p > 0 && l > 0 ? p * l : 0;
   const keliling = p > 0 && l > 0 ? 2 * (p + l) : 0;
 
   const handleFieldChange = (field, value) => {
-    setForm(f => calculateTotal({ ...f, [field]: value }));
-  };
-
-  const handleNeedsDesignChange = (checked) => {
-    setForm(f => calculateTotal({ ...f, needs_design: checked, designer_email: '', design_price: '' }));
+    const itemFields = ['product_name','harga_satuan','quantity','panjang','lebar','ongkos_potong','product_jenis_ukuran','product_satuan','product_cost_per_unit','file_name','needs_design','designer_email','design_price'];
+    if (itemFields.includes(field)) {
+      setCurrentItem(it => {
+        const updated = { ...it, [field]: value };
+        // if needs_design is unchecked, clear design_price and designer_email
+        if (field === 'needs_design' && !value) {
+          updated.designer_email = '';
+          updated.design_price = '';
+        }
+        return updated;
+      });
+    } else {
+      setForm(f => ({ ...f, [field]: value }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.customer_name || !form.product_name || !form.quantity || !form.kategori_produk) return;
+
+    let finalItems = [...(form.items || [])];
+    if (editingIndex !== null) {
+       finalItems[editingIndex] = { ...currentItem };
+    } else if (currentItem.product_name) {
+       finalItems.push({ ...currentItem });
+    }
+
+    if (!form.customer_name || finalItems.length === 0 || !form.kategori_produk) {
+      setAddMsg('Pastikan barang pesanan sudah terisi');
+      return;
+    }
 
     try {
-      const selectedProd = products.find(p => p.nama === form.product_name && p.kategori === form.kategori_produk);
-      const quantity = Number(form.quantity);
+      // build items summary and profit calculation
+      const items = finalItems.map(it => ({
+        ...it,
+        harga_satuan: Number(it.harga_satuan) || 0,
+        quantity: Number(it.quantity) || 0,
+        panjang: it.panjang ? Number(it.panjang) : null,
+        lebar: it.lebar ? Number(it.lebar) : null,
+        ongkos_potong: Number(it.ongkos_potong) || 0,
+        design_price: it.needs_design ? Number(it.design_price || 0) : 0,
+      }));
 
-      const pVal = Number(form.panjang) || 0;
-      const lVal = Number(form.lebar) || 0;
-      const kelilingVal = pVal > 0 && lVal > 0 ? 2 * (pVal + lVal) : 0;
-      const luasVal = pVal > 0 && lVal > 0 ? pVal * lVal : 0;
+      const totalPrice = calculateOrderTotal(items);
 
-      const totalPrice = Number(form.total_price);
-      const costPerUnit = Number(selectedProd?.harga_asli || form.product_cost_per_unit || 0);
-      let orderCost = 0;
-      if (luasVal > 0) {
-        orderCost = luasVal * costPerUnit * quantity;
-      } else {
-        orderCost = costPerUnit * quantity;
-      }
-      const profit = totalPrice - orderCost;
+      // estimate cost and profit by summing item costs using stored cost per unit if available
+      let totalCost = 0;
+      items.forEach(it => {
+        const costPerUnit = Number(it.product_cost_per_unit || 0);
+        const pVal = Number(it.panjang) || 0;
+        const lVal = Number(it.lebar) || 0;
+        const qty = Number(it.quantity) || 0;
+        if (pVal > 0 && lVal > 0) {
+          totalCost += (pVal * lVal) * costPerUnit * qty;
+        } else {
+          totalCost += costPerUnit * qty;
+        }
+      });
+      const profit = totalPrice - totalCost;
+      
+      const isAnyDesign = items.some(it => it.needs_design);
+      const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
+      const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
 
       await addOrder({
         customer_name: form.customer_name,
         customer_phone: form.customer_phone,
         kategori_produk: form.kategori_produk,
-        product_name: form.product_name,
-        product_id: selectedProd?.id || null,
-        product_unit: selectedProd?.satuan || form.product_satuan || 'Pcs',
-        product_cost_per_unit: costPerUnit,
-        product_sell_price: Number(form.harga_satuan),
-        quantity,
-        panjang: form.panjang ? Number(form.panjang) : null,
-        lebar: form.lebar ? Number(form.lebar) : null,
-        luas: luasVal > 0 ? luasVal : null,
-        keliling: kelilingVal > 0 ? kelilingVal : null,
-        dimension_unit: needsDimensions
-          ? (form.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm')
-          : null,
-        ongkos_potong: isLembar && form.ongkos_potong ? Number(form.ongkos_potong) : 0,
-        needs_design: form.needs_design,
-        designer_email: form.needs_design ? form.designer_email : null,
-        design_price: form.needs_design ? Number(form.design_price || 0) : 0,
+        // keep legacy top-level fields set from first item for backward compatibility
+        product_name: items[0]?.product_name || form.product_name || '-',
+        product_id: items[0]?.product_id || null,
+        product_unit: items[0]?.product_satuan || form.product_satuan || 'Pcs',
+        file_name: items[0]?.file_name || form.file_name || '-',
+        quantity: items.reduce((s, it) => s + Number(it.quantity || 0), 0),
+        items,
+        needs_design: isAnyDesign,
+        designer_email: isAnyDesign ? fallbackDesigner : null,
+        design_price: isAnyDesign ? sumDesignPrice : 0,
         total_price: totalPrice,
-        profit: profit,
+        profit,
         dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
         status: (Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending',
         notes: form.notes,
@@ -205,12 +307,25 @@ export const InputPesanan = () => {
     }
   };
 
+  const displayItems = [...(form.items || [])];
+  if (editingIndex !== null) {
+    displayItems[editingIndex] = { ...currentItem };
+  } else if (currentItem.product_name) {
+    displayItems.push({ ...currentItem });
+  }
+  const displayTotalPrice = calculateOrderTotal(displayItems);
+
   return (
     <div className="w-full max-w-[1400px] mx-auto mb-10 pb-20 md:pb-0 space-y-6">
       <div className="flex items-center gap-4">
         <div>
           <h2 className="text-2xl font-extrabold text-[#1A1D1B]">Input Pesanan Baru</h2>
           <p className="text-[#646A66] font-medium mt-1">Isi formulir detail pesanan klien</p>
+          {addMsg && (
+            <div className={`mt-2 px-3 py-1.5 rounded-lg text-sm font-bold w-fit ${addMsg.includes('Error') || addMsg.includes('Pastikan') ? 'bg-red-50 text-red-600' : 'bg-[#EAF4EF] text-[#347B5A]'}`}>
+              {addMsg}
+            </div>
+          )}
         </div>
       </div>
 
@@ -240,11 +355,10 @@ export const InputPesanan = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Nama Produk *</label>
+                <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Nama Produk (Item editor)</label>
                 <select
-                  value={form.product_name}
+                  value={currentItem.product_name}
                   onChange={e => handleProductChange(e.target.value)}
-                  required
                   disabled={!form.kategori_produk}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#607d6e] focus:bg-white outline-none text-sm font-semibold text-[#1A1D1B] transition-all disabled:opacity-50"
                 >
@@ -261,14 +375,14 @@ export const InputPesanan = () => {
             {/* Dimensi: hanya tampil untuk produk berbasis ukuran */}
             {needsDimensions && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
-                <FormField label={`Panjang (${dimUnit})`} type="number" min="0" placeholder="Opsional" value={form.panjang} onChange={v => handleFieldChange('panjang', v)} />
-                <FormField label={`Lebar (${dimUnit})`} type="number" min="0" placeholder="Opsional" value={form.lebar} onChange={v => handleFieldChange('lebar', v)} />
+                <FormField label={`Panjang (${dimUnit})`} type="number" min="0" placeholder="Opsional" value={currentItem.panjang} onChange={v => handleFieldChange('panjang', v)} />
+                <FormField label={`Lebar (${dimUnit})`} type="number" min="0" placeholder="Opsional" value={currentItem.lebar} onChange={v => handleFieldChange('lebar', v)} />
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
-              <FormField label="Harga Dasar Barang (Rp) *" isPrice value={form.harga_satuan} onChange={v => handleFieldChange('harga_satuan', v)} required disabled />
-              <FormField label="Jumlah Barang *" type="number" min="1" value={form.quantity} onChange={v => handleFieldChange('quantity', v)} required />
+              <FormField label="Harga Dasar Barang (Rp) *" isPrice value={currentItem.harga_satuan} onChange={v => handleFieldChange('harga_satuan', v)} required disabled />
+              <FormField label="Jumlah Barang *" type="number" min="1" value={currentItem.quantity} onChange={v => handleFieldChange('quantity', v)} required />
             </div>
 
             {/* Ongkos Potong: hanya tampil untuk satuan Lembar */}
@@ -278,7 +392,7 @@ export const InputPesanan = () => {
                   label="Ongkos Potong (Rp) - Opsional"
                   isPrice
                   placeholder="Kosongkan jika tidak ada"
-                  value={form.ongkos_potong}
+                  value={currentItem.ongkos_potong}
                   onChange={v => handleFieldChange('ongkos_potong', v)}
                 />
                 <p className="text-[11px] text-slate-400 font-semibold mt-1.5">
@@ -287,117 +401,196 @@ export const InputPesanan = () => {
               </div>
             )}
 
-            <div className="mt-6 border border-slate-200 rounded-xl p-4 bg-slate-50">
-              <label className="flex items-center gap-3 cursor-pointer mb-4">
-                <input
-                  type="checkbox"
-                  checked={form.needs_design}
-                  onChange={e => handleNeedsDesignChange(e.target.checked)}
-                  className="w-5 h-5 rounded border-slate-300 text-[#607d6e] focus:ring-[#607d6e]"
-                />
-                <span className="text-sm font-bold text-[#1A1D1B]">Pesanan Perlu Jasa Desain?</span>
-              </label>
-
-              {form.needs_design && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                  <div>
-                    <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Pilih Desainer *</label>
-                    <select
-                      value={form.designer_email}
-                      onChange={e => setForm(f => ({ ...f, designer_email: e.target.value }))}
-                      required={form.needs_design}
-                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] focus:ring-0 outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
-                    >
-                      <option value="">-- Pilih Desainer --</option>
-                      {designers.map(d => (
-                        <option key={d.id} value={d.email}>{d.email}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <FormField
-                    label="Harga Jasa Desain (Rp)"
-                    isPrice
-                    placeholder="0"
-                    value={form.design_price}
-                    onChange={v => handleFieldChange('design_price', v)}
-                    required={form.needs_design}
+            {/* File and Design inside Item Editor */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
+              <FormField label="Nama File Cetak (Opsional)" placeholder="Misal: banner_budi_FINAL.cdr" value={currentItem.file_name} onChange={v => handleFieldChange('file_name', v)} />
+              
+              <div>
+                <label className="flex items-center gap-3 cursor-pointer mb-2">
+                  <input
+                    type="checkbox"
+                    checked={currentItem.needs_design}
+                    onChange={e => handleFieldChange('needs_design', e.target.checked)}
+                    className="w-5 h-5 rounded border-slate-300 text-[#607d6e] focus:ring-[#607d6e]"
                   />
-                </div>
-              )}
+                  <span className="text-sm font-bold text-[#1A1D1B]">Pesanan Perlu Jasa Desain?</span>
+                </label>
+                {currentItem.needs_design && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <select
+                        value={currentItem.designer_email}
+                        onChange={e => handleFieldChange('designer_email', e.target.value)}
+                        required={currentItem.needs_design}
+                        className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
+                      >
+                        <option value="">-- Pilih Desainer --</option>
+                        {designers.map(d => (
+                          <option key={d.id} value={d.email}>{d.email}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <FormField
+                      label=""
+                      isPrice
+                      placeholder="Harga Desain"
+                      value={currentItem.design_price}
+                      onChange={v => handleFieldChange('design_price', v)}
+                      required={currentItem.needs_design}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <FormField label="Nama File Cetak (Opsional)" placeholder="Misal: banner_budi_FINAL.cdr" value={form.file_name} onChange={v => setForm(f => ({ ...f, file_name: v }))} />
+            <div className="mb-4 flex items-center gap-3">
+              <button type="button" onClick={addCurrentItem} className="px-4 py-2 bg-[#607d6e] text-white rounded-xl font-bold">
+                {editingIndex !== null ? 'Simpan Edit Item' : 'Tambah Item'}
+              </button>
+              <div className="text-sm text-slate-500">
+                Item editor: gunakan form di atas untuk {editingIndex !== null ? 'mengubah item ini' : 'menambahkan item ke pesanan'}.
+              </div>
+            </div>
+
+            {/* List of added items */}
+            {form.items && form.items.length > 0 && (
+              <div className="mb-6 bg-white border border-slate-200 rounded-xl p-4">
+                <p className="font-bold text-sm mb-3">Daftar Item</p>
+                <div className="space-y-2">
+                  {form.items.map((it, idx) => (
+                    <div key={idx} className={editingIndex === idx ? "flex items-center justify-between opacity-50 pointer-events-none" : "flex items-center justify-between"}>
+                      <div>
+                        <div className="font-semibold">{it.product_name} <span className="text-xs text-slate-500">{it.product_satuan || ''}</span></div>
+                        <div className="text-xs text-slate-400">Qty: {it.quantity} {it.panjang && it.lebar ? `• ${it.panjang}×${it.lebar}` : ''}</div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="font-bold">Rp {Number(calculateItemTotal(it)).toLocaleString('id-ID')}</div>
+                        <button type="button" onClick={() => editItem(idx)} className="text-sm text-blue-600 font-bold">Edit</button>
+                        <button type="button" onClick={() => removeItem(idx)} className="text-sm text-red-600 font-bold">Hapus</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6">
 
               <div>
                 <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Total Harga (Otomatis)</label>
                 <div className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-transparent text-sm font-extrabold text-[#1A1D1B]">
-                  {form.total_price ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(form.total_price) : 'Rp 0'}
+                  {displayTotalPrice ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(displayTotalPrice) : 'Rp 0'}
                 </div>
 
                 {/* Rincian Perhitungan */}
-                {form.total_price > 0 && (
+                {displayTotalPrice > 0 && (
                   <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 text-[12px] font-medium text-slate-600 space-y-2.5 shadow-sm">
                     <p className="font-extrabold text-[#1A1D1B] text-[11px] uppercase tracking-widest mb-1 border-b border-slate-100 pb-2">Rincian Perhitungan</p>
 
-                    {/* Luas (jika ada dimensi) */}
-                    {needsDimensions && luas > 0 && (
-                      <div className="flex justify-between items-center text-slate-500">
-                        <span>Luas ({form.panjang} × {form.lebar} {dimUnit})</span>
-                        <span className="font-bold text-slate-700">{luas} {dimUnit}²</span>
+                    {/* Jika ada multiple items, tampilkan per-item breakdown */}
+                    {displayItems.length > 0 ? (
+                      <div className="space-y-2">
+                        {displayItems.map((it, i) => (
+                          <div key={i} className={`flex justify-between items-center text-slate-500 ${editingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
+                            <div>
+                              <div className="font-semibold text-slate-700">{i+1}. {it.product_name} {editingIndex === i ? '(Sedang diedit)' : ''}</div>
+                              <div className="text-xs">{it.panjang && it.lebar ? `Luas ${it.panjang}×${it.lebar}` : ''} {it.quantity} × Rp {(Number(it.harga_satuan) || 0).toLocaleString('id-ID')}</div>
+                            </div>
+                            <div className="font-bold text-slate-700">Rp {Number(calculateItemTotal(it)).toLocaleString('id-ID')}</div>
+                          </div>
+                        ))}
+
+                        {(() => {
+                          const totalCutting = displayItems.reduce((s, it) => s + (Number(it.ongkos_potong) || 0), 0);
+                          const totalCuttingQty = displayItems.filter(it => Number(it.ongkos_potong) > 0).length;
+                          if (totalCutting > 0) {
+                            return (
+                              <div className="flex justify-between items-center text-slate-500">
+                                <span>Jasa Cutting ({totalCuttingQty}x)</span>
+                                <span className="font-bold text-slate-700">Rp {totalCutting.toLocaleString('id-ID')}</span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        {(() => {
+                          const totalDesign = displayItems.reduce((s, it) => s + (it.needs_design ? Number(it.design_price) || 0 : 0), 0);
+                          const totalDesignQty = displayItems.filter(it => it.needs_design && Number(it.design_price) > 0).length;
+                          if (totalDesign > 0) {
+                            return (
+                              <div className="flex justify-between items-center text-slate-500">
+                                <span>Biaya Jasa Desain ({totalDesignQty}x)</span>
+                                <span className="font-bold text-slate-700">Rp {totalDesign.toLocaleString('id-ID')}</span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+
+                        <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                          <span>Total Keseluruhan</span>
+                          <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      // fallback: single item preview (legacy)
+                      <div>
+                        {needsDimensions && luas > 0 && (
+                          <div className="flex justify-between items-center text-slate-500">
+                            <span>Luas ({form.panjang} × {form.lebar} {dimUnit})</span>
+                            <span className="font-bold text-slate-700">{luas} {dimUnit}²</span>
+                          </div>
+                        )}
+
+                        {needsDimensions && keliling > 0 && (
+                          <div className="flex justify-between items-center text-slate-500">
+                            <span className="flex items-center gap-1">
+                              Keliling (2 × ({form.panjang} + {form.lebar}))
+                              <span className="text-[10px] bg-blue-50 text-blue-500 font-bold px-1.5 py-0.5 rounded-md ml-1">Info</span>
+                            </span>
+                            <span className="font-bold text-blue-600">{keliling} {dimUnit}</span>
+                          </div>
+                        )}
+
+                        <div className="flex justify-between items-center text-slate-500">
+                          {needsDimensions && luas > 0 ? (
+                            <>
+                              <span>Harga (Luas × Harga Dasar × Jumlah)</span>
+                              <span className="font-bold text-slate-700">
+                                {luas} × Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Harga Dasar × Jumlah</span>
+                              <span className="font-bold text-slate-700">
+                                Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {isLembar && Number(form.ongkos_potong) > 0 && (
+                          <div className="flex justify-between items-center text-slate-500">
+                            <span>Ongkos Potong ✂️</span>
+                            <span className="font-bold text-slate-700">Rp {(Number(form.ongkos_potong) || 0).toLocaleString('id-ID')}</span>
+                          </div>
+                        )}
+
+                        {form.needs_design && (
+                          <div className="flex justify-between items-center text-slate-500">
+                            <span>Biaya Jasa Desain</span>
+                            <span className="font-bold text-slate-700">Rp {(Number(form.design_price) || 0).toLocaleString('id-ID')}</span>
+                          </div>
+                        )}
+
+                        <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                          <span>Total Keseluruhan</span>
+                          <span className="text-[#347B5A]">Rp {Number(form.total_price).toLocaleString('id-ID')}</span>
+                        </div>
                       </div>
                     )}
-
-                    {/* Keliling (info only, tidak pengaruh harga) */}
-                    {needsDimensions && keliling > 0 && (
-                      <div className="flex justify-between items-center text-slate-500">
-                        <span className="flex items-center gap-1">
-                          Keliling (2 × ({form.panjang} + {form.lebar}))
-                          <span className="text-[10px] bg-blue-50 text-blue-500 font-bold px-1.5 py-0.5 rounded-md ml-1">Info</span>
-                        </span>
-                        <span className="font-bold text-blue-600">{keliling} {dimUnit}</span>
-                      </div>
-                    )}
-
-                    {/* Baris harga */}
-                    <div className="flex justify-between items-center text-slate-500">
-                      {needsDimensions && luas > 0 ? (
-                        <>
-                          <span>Harga (Luas × Harga Dasar × Jumlah)</span>
-                          <span className="font-bold text-slate-700">
-                            {luas} × Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Harga Dasar × Jumlah</span>
-                          <span className="font-bold text-slate-700">
-                            Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Ongkos Potong */}
-                    {isLembar && Number(form.ongkos_potong) > 0 && (
-                      <div className="flex justify-between items-center text-slate-500">
-                        <span>Ongkos Potong ✂️</span>
-                        <span className="font-bold text-slate-700">Rp {(Number(form.ongkos_potong) || 0).toLocaleString('id-ID')}</span>
-                      </div>
-                    )}
-
-                    {/* Biaya Desain */}
-                    {form.needs_design && (
-                      <div className="flex justify-between items-center text-slate-500">
-                        <span>Biaya Jasa Desain</span>
-                        <span className="font-bold text-slate-700">Rp {(Number(form.design_price) || 0).toLocaleString('id-ID')}</span>
-                      </div>
-                    )}
-
-                    <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                      <span>Total Keseluruhan</span>
-                      <span className="text-[#347B5A]">Rp {Number(form.total_price).toLocaleString('id-ID')}</span>
-                    </div>
                   </div>
                 )}
               </div>

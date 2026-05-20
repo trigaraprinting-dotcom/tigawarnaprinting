@@ -335,7 +335,6 @@ export const AdminDashboard = () => {
       const isCreatedInRange = createdAt && (!startDate || createdAt >= startDate) && (!endDate || createdAt <= endDate);
       
       const quantity = Number(o.quantity || 0);
-      const costPerUnit = Number(o.product_cost_per_unit || 0);
 
       if (isCreatedInRange) {
         clientSet.add(o.customer_name);
@@ -346,47 +345,69 @@ export const AdminDashboard = () => {
         
         // Pengeluaran: hitung semua pesanan yg tidak dibatalkan
         if (o.status !== ORDER_STATUS.REJECTED && o.status !== 'rejected') {
-          const pVal = Number(o.panjang) || 0;
-          const lVal = Number(o.lebar) || 0;
-          let hpp = 0;
-          if (pVal > 0 && lVal > 0) {
-            hpp = pVal * lVal * costPerUnit * quantity;
-          } else {
-            hpp = costPerUnit * quantity;
-          }
-          totalPengeluaran += hpp;
-          
-          if (hpp > 0) {
-            const name = o.product_name || 'Tidak Diketahui';
-            const unit = o.dimension_unit || 'm';
-            const key = pVal > 0 && lVal > 0 
-               ? `${name}-${pVal}-${lVal}-${costPerUnit}` 
-               : `${name}-satuan-${costPerUnit}`;
+          const processItemHpp = (it, isLegacy = false) => {
+             const costPerUnit = Number(it.product_cost_per_unit || 0);
+             const pVal = Number(it.panjang) || 0;
+             const lVal = Number(it.lebar) || 0;
+             const qty = Number(it.quantity) || 0;
+             let hpp = 0;
+             if (pVal > 0 && lVal > 0) {
+               hpp = pVal * lVal * costPerUnit * qty;
+             } else {
+               hpp = costPerUnit * qty;
+             }
+             totalPengeluaran += hpp;
+             
+             if (hpp > 0) {
+               const name = it.product_name || 'Tidak Diketahui';
+               const unit = it.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : (o.dimension_unit || 'm');
+               const key = pVal > 0 && lVal > 0 
+                  ? `${name}-${pVal}-${lVal}-${costPerUnit}` 
+                  : `${name}-satuan-${costPerUnit}`;
 
-            if (!hppBreakdownMap[key]) {
-               let rincian = '';
-               if (pVal > 0 && lVal > 0) {
-                  rincian = `${pVal}${unit} × ${lVal}${unit} × ${formatRupiah(costPerUnit)}`;
-               } else {
-                  rincian = `${formatRupiah(costPerUnit)} / qty`;
+               if (!hppBreakdownMap[key]) {
+                  let rincian = '';
+                  if (pVal > 0 && lVal > 0) {
+                     rincian = `${pVal}${unit} × ${lVal}${unit} × ${formatRupiah(costPerUnit)}`;
+                  } else {
+                     rincian = `${formatRupiah(costPerUnit)} / qty`;
+                  }
+                  hppBreakdownMap[key] = { name, rincian, count: 0, totalHpp: 0 };
                }
-               hppBreakdownMap[key] = { name, rincian, count: 0, totalHpp: 0 };
-            }
-            hppBreakdownMap[key].count += quantity;
-            hppBreakdownMap[key].totalHpp += hpp;
+               hppBreakdownMap[key].count += qty;
+               hppBreakdownMap[key].totalHpp += hpp;
+             }
+          };
+
+          if (o.items && o.items.length > 0) {
+             o.items.forEach(it => processItemHpp(it));
+          } else {
+             processItemHpp(o, true);
           }
         }
       }
 
       const totalPrice = Number(o.total_price || 0);
       
-      const pValForProfit = Number(o.panjang) || 0;
-      const lValForProfit = Number(o.lebar) || 0;
       let orderCost = 0;
-      if (pValForProfit > 0 && lValForProfit > 0) {
-        orderCost = pValForProfit * lValForProfit * costPerUnit * quantity;
+      if (o.items && o.items.length > 0) {
+         o.items.forEach(it => {
+            const costPerUnit = Number(it.product_cost_per_unit || 0);
+            const pVal = Number(it.panjang) || 0;
+            const lVal = Number(it.lebar) || 0;
+            const qty = Number(it.quantity) || 0;
+            if (pVal > 0 && lVal > 0) orderCost += pVal * lVal * costPerUnit * qty;
+            else orderCost += costPerUnit * qty;
+         });
       } else {
-        orderCost = costPerUnit * quantity;
+         const pValForProfit = Number(o.panjang) || 0;
+         const lValForProfit = Number(o.lebar) || 0;
+         const costPerUnit = Number(o.product_cost_per_unit || 0);
+         if (pValForProfit > 0 && lValForProfit > 0) {
+           orderCost = pValForProfit * lValForProfit * costPerUnit * quantity;
+         } else {
+           orderCost = costPerUnit * quantity;
+         }
       }
       
       let orderProfit = totalPrice - orderCost;
@@ -503,7 +524,7 @@ export const AdminDashboard = () => {
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           {role === 'admin' && (
              <div className="flex gap-2">
-               {/* <button 
+               {<button 
                   onClick={handleClear} 
                   disabled={seeding}
                   className="flex items-center gap-2 bg-red-50 text-red-600 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-xs transition-colors shrink-0 border border-red-100 disabled:opacity-50"
@@ -511,8 +532,8 @@ export const AdminDashboard = () => {
                >
                   <RefreshCw size={14} className={seeding ? 'animate-spin' : ''} />
                   {seeding ? 'Proses...' : 'Kosongkan Data'}
-               </button> */}
-               {/* <button 
+               </button>}
+               {<button 
                   onClick={handleSeed} 
                   disabled={seeding}
                   className="flex items-center gap-2 bg-[#EAF4EF] text-[#347B5A] hover:bg-[#d6ebe0] px-4 py-2.5 rounded-xl font-bold text-xs transition-colors shrink-0 border border-[#347B5A]/20 disabled:opacity-50"
@@ -520,7 +541,7 @@ export const AdminDashboard = () => {
                >
                   <Zap size={14} className={seeding ? 'animate-pulse' : ''} />
                   {seeding ? 'Generate...' : 'Buat Dummy Data'}
-               </button> */}
+               </button>}
              </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">

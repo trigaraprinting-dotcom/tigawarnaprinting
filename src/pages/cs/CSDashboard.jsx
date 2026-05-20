@@ -174,7 +174,7 @@ export const CSDashboard = () => {
                        </div>
                     </div>
                     
-                    <h4 className="font-extrabold text-[#1A1D1B] text-[15px] leading-snug line-clamp-2 mb-1">{o.product_name}</h4>
+                    <h4 className="font-extrabold text-[#1A1D1B] text-[15px] leading-snug line-clamp-2 mb-1">{(o.items && o.items.length > 0) ? o.items.map(i => i.product_name).join(', ') : o.product_name}</h4>
                     <p className="text-[11px] font-semibold text-slate-400 mb-5">{formatDate(o.created_at)}</p>
                     
                     <div className="mt-auto flex items-center justify-between pt-4 border-t border-slate-100">
@@ -268,8 +268,8 @@ export const CSDashboard = () => {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="font-bold text-[#1A1D1B] text-[13px] max-w-[200px] truncate">{order.product_name}</p>
-                          <p className="text-[11px] font-semibold text-[#607d6e] mt-0.5">{order.quantity} {order.product_unit}</p>
+                          <p className="font-bold text-[#1A1D1B] text-[13px] max-w-[200px] truncate">{(order.items && order.items.length > 0) ? order.items.map(i => i.product_name).join(', ') : order.product_name}</p>
+                          <p className="text-[11px] font-semibold text-[#607d6e] mt-0.5">{(order.items && order.items.length > 0) ? order.items.reduce((s,it) => s + Number(it.quantity || 0), 0) : order.quantity} {order.product_unit}</p>
                         </td>
                         <td className="px-6 py-4">
                           <p className="text-[11px] font-semibold text-[#1A1D1B] max-w-[200px] truncate">
@@ -435,18 +435,22 @@ export const CSDashboard = () => {
               {[
                 ['Klien', selectedOrder.customer_name],
                 ['No. HP', selectedOrder.customer_phone || '-'],
-                ['Produk', selectedOrder.product_name],
-                ['Satuan', selectedOrder.product_unit || '-'],
+                ...(selectedOrder.items && selectedOrder.items.length > 0 ? [
+                  ['Produk', selectedOrder.items.map(i => `${i.product_name} (${i.quantity})`).join(', ')],
+                ] : [
+                  ['Produk', selectedOrder.product_name],
+                  ['Satuan', selectedOrder.product_unit || '-'],
+                  ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit || ''}`],
+                  ...(selectedOrder.panjang && selectedOrder.lebar ? [
+                    ['Ukuran', `${selectedOrder.panjang} × ${selectedOrder.lebar} ${selectedOrder.dimension_unit || ''}`],
+                    ['Luas', `${(selectedOrder.luas || selectedOrder.panjang * selectedOrder.lebar).toFixed(2)} ${selectedOrder.dimension_unit || ''}²`],
+                    ['Keliling', `${selectedOrder.keliling || (2 * (selectedOrder.panjang + selectedOrder.lebar)).toFixed(2)} ${selectedOrder.dimension_unit || ''}`],
+                  ] : []),
+                  ...(selectedOrder.ongkos_potong > 0 ? [
+                    ['Ongkos Potong ✂️', formatRupiah(selectedOrder.ongkos_potong)],
+                  ] : []),
+                ]),
                 ['Nama File', selectedOrder.file_name || '-'],
-                ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit}`],
-                ...(selectedOrder.panjang && selectedOrder.lebar ? [
-                  ['Ukuran', `${selectedOrder.panjang} × ${selectedOrder.lebar} ${selectedOrder.dimension_unit || ''}`],
-                  ['Luas', `${(selectedOrder.luas || selectedOrder.panjang * selectedOrder.lebar).toFixed(2)} ${selectedOrder.dimension_unit || ''}²`],
-                  ['Keliling', `${selectedOrder.keliling || (2 * (selectedOrder.panjang + selectedOrder.lebar)).toFixed(2)} ${selectedOrder.dimension_unit || ''}`],
-                ] : []),
-                ...(selectedOrder.ongkos_potong > 0 ? [
-                  ['Ongkos Potong ✂️', formatRupiah(selectedOrder.ongkos_potong)],
-                ] : []),
                 ['Jasa Desain', selectedOrder.needs_design ? `Ya (${formatRupiah(selectedOrder.design_price)}) - ${selectedOrder.designer_email}` : 'Tidak'],
                 ['Total', formatRupiah(selectedOrder.total_price)],
                 ['DP', selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'],

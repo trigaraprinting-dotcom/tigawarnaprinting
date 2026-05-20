@@ -32,8 +32,13 @@ export const DesainerDashboard = () => {
   // Load only orders with status 'designing' from Firestore
   const { orders: allDesigning, loading } = useOrdersSnapshot({ status: 'designing' });
 
-  // Then filter client-side by the assigned designer email
-  const designerOrders = allDesigning.filter(o => o.designer_email === user?.email);
+  // Then filter client-side by the assigned designer email (check global or within items)
+  const designerOrders = allDesigning.filter(o => {
+    if (o.items && o.items.length > 0) {
+      return o.items.some(it => it.needs_design && it.designer_email === user?.email);
+    }
+    return o.designer_email === user?.email;
+  });
 
   const filtered = designerOrders.filter(o => {
     const matchSearch = !search ||
@@ -135,8 +140,22 @@ export const DesainerDashboard = () => {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="font-bold text-[#1A1D1B] text-[13px] max-w-[200px] truncate">{order.product_name}</p>
-                          <p className="text-[11px] font-semibold text-[#e11d48] mt-0.5">{order.quantity} {order.product_unit} • Biaya Desain: {formatRupiah(order.design_price || 0)}</p>
+                          {order.items && order.items.length > 0 ? (
+                            <div className="flex flex-col gap-1.5">
+                              {order.items.filter(it => it.needs_design && it.designer_email === user?.email).map((it, idx) => (
+                                <div key={idx} className="flex items-center gap-2 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 w-fit">
+                                  <div className="w-1.5 h-1.5 rounded-full bg-[#e11d48]" />
+                                  <span className="font-bold text-[#1A1D1B] text-[12px] truncate max-w-[150px]">{it.product_name}</span>
+                                  <span className="text-[10px] font-semibold text-slate-400">({it.quantity}x)</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div>
+                              <p className="font-bold text-[#1A1D1B] text-[13px] max-w-[200px] truncate">{order.product_name}</p>
+                              <p className="text-[11px] font-semibold text-[#e11d48] mt-0.5">{order.quantity} {order.product_unit} • Biaya Desain: {formatRupiah(order.design_price || 0)}</p>
+                            </div>
+                          )}
                         </td>
                         <td className="px-6 py-4">
                           <button
@@ -207,10 +226,6 @@ export const DesainerDashboard = () => {
               {[
                 ['Klien', selectedOrder.customer_name],
                 ['No. HP', selectedOrder.customer_phone || '-'],
-                ['Produk', selectedOrder.product_name],
-                ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit}`],
-                ['Nama File', selectedOrder.file_name || '-'],
-                ['Biaya Desain', formatRupiah(selectedOrder.design_price || 0)],
                 ['Tanggal', formatDate(selectedOrder.created_at)],
               ].map(([label, val]) => (
                 <div key={label} className="bg-slate-50 rounded-xl p-3.5">
@@ -219,6 +234,27 @@ export const DesainerDashboard = () => {
                 </div>
               ))}
             </div>
+
+            <div className="mt-4">
+              <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Daftar Pekerjaan Desain</p>
+              <div className="space-y-2 max-h-[250px] overflow-y-auto custom-scrollbar pr-1">
+                {(selectedOrder.items && selectedOrder.items.length > 0 
+                  ? selectedOrder.items.filter(it => it.needs_design && it.designer_email === user?.email)
+                  : [{ product_name: selectedOrder.product_name, quantity: selectedOrder.quantity, product_unit: selectedOrder.product_unit, file_name: selectedOrder.file_name, design_price: selectedOrder.design_price }]
+                ).map((it, idx) => (
+                  <div key={idx} className="bg-slate-50 border border-slate-100 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#1A1D1B] text-sm">{it.product_name} <span className="text-slate-400 font-semibold text-xs ml-1">({it.quantity} {it.product_unit})</span></p>
+                      <p className="text-xs font-medium text-slate-500 mt-1">File: <span className="text-[#1A1D1B] font-semibold">{it.file_name || '-'}</span></p>
+                    </div>
+                    <div className="bg-rose-50 px-3 py-1.5 rounded-lg text-rose-600 font-bold text-[11px] self-start sm:self-center">
+                      Jasa: {formatRupiah(it.design_price || 0)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {selectedOrder.notes && (
               <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">
                 <p className="text-xs font-bold text-amber-700 mb-1 uppercase">Catatan</p>

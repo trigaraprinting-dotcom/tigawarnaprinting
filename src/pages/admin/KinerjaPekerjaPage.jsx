@@ -86,67 +86,94 @@ export const KinerjaPekerjaPage = () => {
     for (const o of orders) {
       if (o.status !== 'done') continue;
 
-      const p = Number(o.panjang || 0);
-      const l = Number(o.lebar || 0);
+      // Helper to process a single item for production metrics
+      const processItemForProduction = (it, isLegacy = false) => {
+        const p = Number(it.panjang || 0);
+        const l = Number(it.lebar || 0);
+        if (p > 0 && l > 0) {
+          const pEmail = o.operator_email || o.cetak_by || o.finishing_by || o.packing_by;
+          if (pEmail) {
+            if (!pMap[pEmail]) pMap[pEmail] = { email: pEmail, role: 'petugas_produksi', total_area: 0, items: {} };
+            const qty = Number(it.quantity || 1);
+            
+            // Dimension parsing (legacy fallback reads order dimension_unit)
+            let dimUnit = it.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : (o.dimension_unit || (p > 30 || l > 30 ? 'cm' : 'm'));
+            let pM = p, lM = l;
+            if (dimUnit === 'cm') {
+              pM = p / 100;
+              lM = l / 100;
+            }
+            
+            const area = pM * lM * qty;
+            pMap[pEmail].total_area += area;
 
-      // Hanya proses jika ada dimensi
-      if (p > 0 && l > 0) {
-        const pEmail = o.operator_email || o.cetak_by || o.finishing_by || o.packing_by;
-        if (pEmail) {
-          if (!pMap[pEmail]) {
-            pMap[pEmail] = { email: pEmail, role: 'petugas_produksi', total_area: 0, items: {} };
+            const prodName = it.product_name || 'Produk Lainnya';
+            const dimStr = `${p}×${l} ${dimUnit}`;
+            const itemKey = `${prodName}_${dimStr}`;
+            if (!pMap[pEmail].items[itemKey]) {
+              pMap[pEmail].items[itemKey] = { name: prodName, dimension: dimStr, qty: 0, area: 0 };
+            }
+            pMap[pEmail].items[itemKey].qty += qty;
+            pMap[pEmail].items[itemKey].area += area;
           }
-          const qty = Number(o.quantity || 1);
-          let pM = p, lM = l;
-          if (o.dimension_unit === 'cm' || (o.dimension_unit !== 'm' && (p > 30 || l > 30))) {
-            pM = p / 100;
-            lM = l / 100;
-          }
-          const area = pM * lM * qty;
-          pMap[pEmail].total_area += area;
 
-          const prodName = o.product_name || 'Produk Lainnya';
-          const unit = o.dimension_unit || (p > 30 || l > 30 ? 'cm' : 'm');
-          const dimStr = `${p}×${l} ${unit}`;
-          const itemKey = `${prodName}_${dimStr}`;
-          if (!pMap[pEmail].items[itemKey]) {
-            pMap[pEmail].items[itemKey] = { name: prodName, dimension: dimStr, qty: 0, area: 0 };
+          // Keliling (finishing)
+          if (o.finishing_by) {
+            const fEmail = o.finishing_by;
+            if (!pMap[fEmail]) pMap[fEmail] = { email: fEmail, role: 'petugas_produksi', total_area: 0, total_keliling: 0, items: {}, finishingItems: [] };
+            if (pMap[fEmail].total_keliling === undefined) { pMap[fEmail].total_keliling = 0; pMap[fEmail].finishingItems = []; }
+            const qty = Number(it.quantity) || 1;
+            let dimUnit = it.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : (o.dimension_unit || (p > 30 || l > 30 ? 'cm' : 'm'));
+            
+            let kPerItem = 0;
+            if (isLegacy && o.keliling > 0) {
+              kPerItem = dimUnit === 'cm' ? o.keliling / 100 : o.keliling;
+            } else {
+              let pM = p, lM = l;
+              if (dimUnit === 'cm') { pM = p / 100; lM = l / 100; }
+              kPerItem = 2 * (pM + lM);
+            }
+            pMap[fEmail].total_keliling += kPerItem * qty;
+            pMap[fEmail].finishingItems.push({ product_name: it.product_name || o.product_name, keliling: kPerItem, qty });
           }
-          pMap[pEmail].items[itemKey].qty += qty;
-          pMap[pEmail].items[itemKey].area += area;
         }
-      }
+      };
 
-      // Keliling (finishing) — digabung ke prodWorkers
-      if (o.finishing_by && p > 0 && l > 0) {
-        const fEmail = o.finishing_by;
-        if (!pMap[fEmail]) pMap[fEmail] = { email: fEmail, role: 'petugas_produksi', total_area: 0, total_keliling: 0, items: {}, finishingItems: [] };
-        if (pMap[fEmail].total_keliling === undefined) { pMap[fEmail].total_keliling = 0; pMap[fEmail].finishingItems = []; }
-        const qty = Number(o.quantity) || 1;
-        let kPerItem = 0;
-        if (o.keliling > 0) {
-          kPerItem = o.dimension_unit === 'cm' ? o.keliling / 100 : o.keliling;
-        } else {
-          let pM = p, lM = l;
-          if (o.dimension_unit === 'cm' || (o.dimension_unit !== 'm' && (p > 30 || l > 30))) { pM = p / 100; lM = l / 100; }
-          kPerItem = 2 * (pM + lM);
-        }
-        pMap[fEmail].total_keliling += kPerItem * qty;
-        pMap[fEmail].finishingItems.push({ product_name: o.product_name, keliling: kPerItem, qty });
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => processItemForProduction(it));
+      } else {
+        processItemForProduction(o, true);
       }
 
       // Desainer
-      if (o.needs_design && o.designer_email) {
-        const dEmail = o.designer_email;
-        if (!dMap[dEmail]) dMap[dEmail] = { email: dEmail, role: 'desainer', total_orders: 0, total_fee: 0, items: [] };
-        dMap[dEmail].total_orders += 1;
-        const fee = Number(o.design_price || 0);
-        dMap[dEmail].total_fee += fee;
-        dMap[dEmail].items.push({
-           product_name: o.product_name || 'Desain',
-           customer_name: o.customer_name,
-           fee: fee
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => {
+          if (it.needs_design && it.designer_email) {
+            const dEmail = it.designer_email;
+            if (!dMap[dEmail]) dMap[dEmail] = { email: dEmail, role: 'desainer', total_orders: 0, total_fee: 0, items: [] };
+            dMap[dEmail].total_orders += 1;
+            const fee = Number(it.design_price || 0);
+            dMap[dEmail].total_fee += fee;
+            dMap[dEmail].items.push({
+               product_name: it.product_name || 'Desain',
+               customer_name: o.customer_name,
+               fee: fee
+            });
+          }
         });
+      } else {
+        if (o.needs_design && o.designer_email) {
+          const dEmail = o.designer_email;
+          if (!dMap[dEmail]) dMap[dEmail] = { email: dEmail, role: 'desainer', total_orders: 0, total_fee: 0, items: [] };
+          dMap[dEmail].total_orders += 1;
+          const fee = Number(o.design_price || 0);
+          dMap[dEmail].total_fee += fee;
+          dMap[dEmail].items.push({
+             product_name: o.product_name || 'Desain',
+             customer_name: o.customer_name,
+             fee: fee
+          });
+        }
       }
     }
 
@@ -161,14 +188,28 @@ export const KinerjaPekerjaPage = () => {
     const cMap = {};
     for (const o of orders) {
       if (o.status !== 'done') continue;
-      if (o.product_unit === 'Lembar' && o.cetak_by) {
-        const cEmail = o.cetak_by;
-        if (!cMap[cEmail]) cMap[cEmail] = { email: cEmail, total_lembar: 0, total_fee: 0, items: [] };
-        const qty = Number(o.quantity) || 1;
-        const fee = Number(o.ongkos_potong) || 0;
-        cMap[cEmail].total_lembar += qty;
-        cMap[cEmail].total_fee += fee;
-        cMap[cEmail].items.push({ product_name: o.product_name, customer_name: o.customer_name, qty, ongkos_potong: fee });
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => {
+          if (it.product_satuan === 'Lembar' && o.cetak_by) {
+            const cEmail = o.cetak_by;
+            if (!cMap[cEmail]) cMap[cEmail] = { email: cEmail, total_lembar: 0, total_fee: 0, items: [] };
+            const qty = Number(it.quantity) || 1;
+            const fee = Number(it.ongkos_potong) || 0;
+            cMap[cEmail].total_lembar += qty;
+            cMap[cEmail].total_fee += fee;
+            cMap[cEmail].items.push({ product_name: it.product_name, customer_name: o.customer_name, qty, ongkos_potong: fee });
+          }
+        });
+      } else {
+        if (o.product_unit === 'Lembar' && o.cetak_by) {
+          const cEmail = o.cetak_by;
+          if (!cMap[cEmail]) cMap[cEmail] = { email: cEmail, total_lembar: 0, total_fee: 0, items: [] };
+          const qty = Number(o.quantity) || 1;
+          const fee = Number(o.ongkos_potong) || 0;
+          cMap[cEmail].total_lembar += qty;
+          cMap[cEmail].total_fee += fee;
+          cMap[cEmail].items.push({ product_name: o.product_name, customer_name: o.customer_name, qty, ongkos_potong: fee });
+        }
       }
     }
     return Object.values(cMap).sort((a, b) => b.total_fee - a.total_fee);
