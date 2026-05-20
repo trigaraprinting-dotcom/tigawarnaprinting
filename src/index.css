@@ -120,8 +120,8 @@
    ══════════════════════════════════════════ */
 @media print {
   @page {
-    /* 58mm thermal paper — lebar printer standard kasir */
-    size: 58mm auto;
+    /* 80mm thermal paper — lebar printer standard kasir */
+    size: 80mm auto;
     margin: 0;
   }
 
@@ -145,16 +145,16 @@
 
   /* Struk thermal styling */
   .thermal-receipt {
-    width: 58mm !important;
-    max-width: 58mm !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
     margin: 0 auto !important;
-    padding: 2mm 4mm !important;
+    padding: 2mm 6mm !important;
     font-family: 'Consolas', 'Monaco', 'Lucida Console', 'Liberation Mono', monospace !important;
-    font-size: 8pt !important;
-    font-weight: 600 !important;
+    font-size: 10pt !important;
+    font-weight: 800 !important;
     color: black !important;
     background: white !important;
-    line-height: 1.15 !important;
+    line-height: 1.2 !important;
     box-sizing: border-box !important;
   }
 

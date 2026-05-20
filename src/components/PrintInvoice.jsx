@@ -45,11 +45,11 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   };
 
   const S = {
-    wrap:    { fontSize: '8pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: '600', lineHeight: '1.15', color: '#000' },
+    wrap:    { fontSize: '10pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: '800', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none' },
     center:  { textAlign: 'center' },
-    dash:    { borderBottom: '1px dashed #000', margin: '3px 0' },
-    section: { marginBottom: '2px' },
-    tiny:    { fontSize: '7pt' },
+    dash:    { borderBottom: '2px dashed black', margin: '5px 0' },
+    section: { marginBottom: '4px' },
+    tiny:    { fontSize: '9pt', fontWeight: '800' },
   };
 
   return (
@@ -57,9 +57,9 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
       <div className="thermal-receipt" style={S.wrap} ref={ref}>
 
         {/* HEADER */}
-        <div style={{ ...S.center, marginBottom: '4px' }}>
-          <div style={{ fontWeight: '700', fontSize: '10pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
-          <div style={{ ...S.tiny, lineHeight: '1.15', marginTop: '1px' }}>
+        <div style={{ ...S.center, marginBottom: '6px' }}>
+          <div style={{ fontWeight: '900', fontSize: '12pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
+          <div style={{ ...S.tiny, lineHeight: '1.2', marginTop: '2px' }}>
             Jl. Sultan Agung No. 52, Cokoleo,<br />Kepanjen, Kab. Malang Jawa Timur
           </div>
         </div>
@@ -83,7 +83,9 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           {(orderToPrint.items && orderToPrint.items.length > 0) ? (
             orderToPrint.items.map((it, idx) => (
               <div key={idx} style={{ marginBottom: '4px' }}>
-                <div style={{ fontWeight: '700' }}>{idx+1}. {it.product_name}</div>
+                <div style={{ fontWeight: '700' }}>
+                  {idx+1}. {it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name}
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
                   <span>{formatRupiah(Number(it.harga_satuan || it.product_sell_price || 0))} x{it.quantity}</span>
                   <span>{formatRupiah(calcItemTotal(it))}</span>
@@ -93,7 +95,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           ) : (
             <>
               <div style={{ textTransform: 'uppercase', fontWeight: '700' }}>
-                1. {orderToPrint.product_name}
+                1. {orderToPrint.file_name && orderToPrint.file_name !== '-' ? `${orderToPrint.file_name} | ${orderToPrint.product_name}` : orderToPrint.product_name}
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
                 <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
