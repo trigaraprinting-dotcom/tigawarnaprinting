@@ -197,7 +197,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* FOOTER */}
         <div style={{ ...S.center, ...S.tiny }}>
-          <div>Telp. 082132418501 | Wa. 082132418501</div>
+          <div>Telp/Wa : 082132418501</div>
           <div style={{ fontWeight: '700', margin: '2px 0' }}>- TERIMA KASIH -</div>
         </div>
 
