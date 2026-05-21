@@ -13,6 +13,7 @@ import {
   DollarSign, CheckCircle, UserCheck, Layers, Info, Zap
 } from 'lucide-react';
 import { Modal } from '../../components/Modal';
+import { doc, runTransaction, updateDoc, getDocs } from 'firebase/firestore';
 
 // ─── Helpers ────────────────────────────────────────────────────
 const formatRupiah = (val) => {
@@ -180,6 +181,41 @@ export const AdminDashboard = () => {
       setSeedMsg(`${deleted} dokumen berhasil dihapus!`);
       setTimeout(() => setSeedMsg(''), 5000);
     } catch (e) {
+      setSeedMsg('Gagal: ' + e.message);
+    }
+    setSeeding(false);
+  };
+
+  const handleFixInvoices = async () => {
+    if (!window.confirm("Yakin ingin memperbaiki nomor invoice pesanan lama yang formatnya salah?")) return;
+    setSeeding(true);
+    setSeedMsg('Memperbaiki invoice...');
+    try {
+      const ordersSnap = await getDocs(query(collection(db, 'orders'), orderBy('created_at', 'asc')));
+      let fixed = 0;
+      for (const orderDoc of ordersSnap.docs) {
+        const data = orderDoc.data();
+        if (!data.invoice_number || !data.invoice_number.startsWith('INV000')) {
+          const counterRef = doc(db, 'metadata', 'counters');
+          const newInvoice = await runTransaction(db, async (t) => {
+            const c = await t.get(counterRef);
+            let nc = 1;
+            if (!c.exists()) {
+              t.set(counterRef, { invoice_count: nc });
+            } else {
+              nc = (c.data().invoice_count || 0) + 1;
+              t.update(counterRef, { invoice_count: nc });
+            }
+            return `INV${String(nc).padStart(6, '0')}`;
+          });
+          await updateDoc(doc(db, 'orders', orderDoc.id), { invoice_number: newInvoice });
+          fixed++;
+        }
+      }
+      setSeedMsg(`Berhasil memperbaiki ${fixed} pesanan!`);
+      setTimeout(() => setSeedMsg(''), 5000);
+    } catch (e) {
+      console.error(e);
       setSeedMsg('Gagal: ' + e.message);
     }
     setSeeding(false);
@@ -524,6 +560,15 @@ export const AdminDashboard = () => {
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           {role === 'admin' && (
              <div className="flex gap-2">
+               {/* <button 
+                  onClick={handleFixInvoices} 
+                  disabled={seeding}
+                  className="flex items-center gap-2 bg-[#EAF4EF] text-[#347B5A] hover:bg-[#d6ebe0] px-4 py-2.5 rounded-xl font-bold text-xs transition-colors shrink-0 border border-[#347B5A]/20 disabled:opacity-50"
+                  title="Perbaiki Nomor Invoice Lama"
+               >
+                  <RefreshCw size={14} className={seeding ? 'animate-spin' : ''} />
+                  {seeding ? 'Proses...' : 'Perbaiki Invoice'}
+               </button> */}
                {/* {<button 
                   onClick={handleClear} 
                   disabled={seeding}

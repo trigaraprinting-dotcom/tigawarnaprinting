@@ -27,8 +27,8 @@ const formatDate = (ts) => {
 
 const getInvoiceNumber = (order) => {
   const invoice = order?.invoice_number || order?.invoice || order?.invoice_no || order?.invoiceId;
-  if (invoice) return invoice;
-  return order?.id ? `INV-${order.id.slice(-6).toUpperCase()}` : '-';
+  if (invoice) return invoice.toString().toUpperCase();
+  return order?.id ? `INV${order.id.slice(-6).toUpperCase()}` : '-';
 };
 
 const getPaymentHandler = (order) => {

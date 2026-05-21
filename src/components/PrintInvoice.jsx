@@ -72,7 +72,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           <Row label="Jam"     val={jam} />
           <Row label="Customer" val={(orderToPrint.customer_name || '').toUpperCase()} />
           <Row label="Telp"   val={orderToPrint.customer_phone || '-'} />
-          <Row label="Invoice" val={(orderToPrint.invoice_number || ('INV-' + (orderToPrint.id?.slice(-6) || ''))).toUpperCase()} />
+          <Row label="Invoice" val={(orderToPrint.invoice_number || `INV${orderToPrint.id?.slice(-6) || '-'}`).toString().toUpperCase()} />
           <Row label="Kasir"  val={(displayName || 'Kasir/CS').toUpperCase()} />
         </div>
 
