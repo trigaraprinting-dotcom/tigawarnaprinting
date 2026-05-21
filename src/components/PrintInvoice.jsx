@@ -1,15 +1,5 @@
 import React from 'react';
 
-const getFallbackInvoice = (id) => {
-  if (!id) return '-';
-  let hash = 0;
-  const str = id.slice(-6);
-  for (let i = 0; i < str.length; i++) {
-      hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const fakeId = Math.abs(hash) % 1000000;
-  return `INV${String(fakeId).padStart(6, '0')}`;
-};
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
@@ -82,7 +72,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           <Row label="Jam"     val={jam} />
           <Row label="Customer" val={(orderToPrint.customer_name || '').toUpperCase()} />
           <Row label="Telp"   val={orderToPrint.customer_phone || '-'} />
-          <Row label="Invoice" val={(orderToPrint.invoice_number || getFallbackInvoice(orderToPrint.id)).toUpperCase()} />
+          <Row label="Invoice" val={(orderToPrint.invoice_number || ('INV-' + (orderToPrint.id?.slice(-6) || ''))).toUpperCase()} />
           <Row label="Kasir"  val={(displayName || 'Kasir/CS').toUpperCase()} />
         </div>
 

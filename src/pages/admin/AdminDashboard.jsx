@@ -185,52 +185,6 @@ export const AdminDashboard = () => {
     setSeeding(false);
   };
 
-  useEffect(() => {
-    // ONE-TIME SCRIPT: Fix missing invoice_number for old orders
-    const fixInvoices = async () => {
-      try {
-        const { getDocs, query, collection, orderBy, doc, writeBatch, getDoc } = await import('firebase/firestore');
-        const { db } = await import('../../firebase/firebaseConfig');
-        
-        const q = query(collection(db, 'orders'), orderBy('created_at', 'asc'));
-        const snap = await getDocs(q);
-        
-        // Find orders that don't have invoice_number
-        const missingOrders = snap.docs.filter(d => !d.data().invoice_number);
-        if (missingOrders.length === 0) return; // Nothing to do
-        
-        console.log(`Found ${missingOrders.length} orders missing invoice_number. Fixing...`);
-        setSeedMsg(`Fixing ${missingOrders.length} invoices...`);
-        
-        const counterRef = doc(db, 'metadata', 'counters');
-        const counterSnap = await getDoc(counterRef);
-        let currentCount = counterSnap.exists() ? (counterSnap.data().invoice_count || 0) : 0;
-        
-        const batch = writeBatch(db);
-        
-        missingOrders.forEach((d) => {
-          currentCount++;
-          const inv = `INV${String(currentCount).padStart(6, '0')}`;
-          batch.update(d.ref, { invoice_number: inv });
-        });
-        
-        if (!counterSnap.exists()) {
-           batch.set(counterRef, { invoice_count: currentCount });
-        } else {
-           batch.update(counterRef, { invoice_count: currentCount });
-        }
-        
-        await batch.commit();
-        setSeedMsg(`Fixed ${missingOrders.length} invoices!`);
-        setTimeout(() => setSeedMsg(''), 5000);
-      } catch (err) {
-        console.error("Error fixing invoices:", err);
-      }
-    };
-    fixInvoices();
-  }, []);
-
-
   // ── Worker Leaderboard from logs ─────────────────────────────
   const leaderboard = useMemo(() => {
     const parseTimestamp = (ts) => {
