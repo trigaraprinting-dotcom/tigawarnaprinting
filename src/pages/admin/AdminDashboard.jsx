@@ -10,7 +10,7 @@ import {
   TrendingUp, TrendingDown, Users, ShoppingBag, PackageCheck,
   RefreshCw, ArrowUpRight, Activity, ChevronRight, BarChart2,
   Trophy, Medal, Crown, Tag, Sun, Moon, Sunrise,
-  DollarSign, CheckCircle, UserCheck, Layers, Info, Zap
+  DollarSign, CheckCircle, UserCheck, Layers, Info, Zap, Wallet, CreditCard
 } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { doc, runTransaction, updateDoc, getDocs } from 'firebase/firestore';
@@ -332,6 +332,7 @@ export const AdminDashboard = () => {
     const prevEnd = startDate ? new Date(startDate.getTime() - 1) : null;
 
     let totalOmzet = 0;
+    let totalPiutang = 0;
     let totalProfit = 0;
     let prevOmzet = 0;
     let totalPengeluaran = 0;
@@ -342,6 +343,12 @@ export const AdminDashboard = () => {
     const chartDataMap = {};
     const hppBreakdownMap = {};
     const manualBreakdownMap = {};
+    const piutangList = [];
+    const paymentTypesMap = {
+      CASH: { type: 'CASH', total: 0, orders: [] },
+      TRF: { type: 'TRF', total: 0, orders: [] },
+      QRIS: { type: 'QRIS', total: 0, orders: [] },
+    };
 
     const addEvent = (date, amount, orderProfit, totalPrice) => {
       if (!date || amount <= 0) return;
@@ -450,12 +457,49 @@ export const AdminDashboard = () => {
       const dpAmount = Number(o.dp_amount || 0);
       const remaining = Math.max(0, totalPrice - dpAmount);
 
-      if (o.dp_confirmed_at && dpAmount > 0) {
-        addEvent(o.dp_confirmed_at, dpAmount, orderProfit, totalPrice);
-      }
-      if (o.paid_at) {
-        const paidAmount = dpAmount > 0 ? remaining : totalPrice;
-        addEvent(o.paid_at, paidAmount, orderProfit, totalPrice);
+      const isValidated = o.validated_at || ['cetak', 'designing', 'finishing', 'packing', 'ready', 'done'].includes(o.status);
+
+      if (isValidated) {
+        let paidAmount = 0;
+
+        if (o.dp_confirmed_at && dpAmount > 0) {
+          paidAmount += dpAmount;
+          addEvent(o.dp_confirmed_at, dpAmount, orderProfit, totalPrice);
+          
+          const pType = o.dp_payment_type || 'TRF';
+          if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
+          if (inRange(parseTimestamp(o.dp_confirmed_at))) {
+             paymentTypesMap[pType].total += dpAmount;
+             paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: dpAmount, isDP: true, date: o.dp_confirmed_at });
+          }
+        }
+        
+        if (o.paid_at) {
+          const paidAmt = dpAmount > 0 ? remaining : totalPrice;
+          paidAmount += paidAmt;
+          addEvent(o.paid_at, paidAmt, orderProfit, totalPrice);
+
+          const pType = o.final_payment_type || 'TRF';
+          if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
+          if (inRange(parseTimestamp(o.paid_at))) {
+             paymentTypesMap[pType].total += paidAmt;
+             paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: paidAmt, isDP: false, date: o.paid_at });
+          }
+        }
+
+        const piutang = totalPrice - paidAmount;
+        if (piutang > 0 && o.status !== 'rejected') {
+           totalPiutang += piutang;
+           piutangList.push({
+              id: o.id,
+              customer_name: o.customer_name,
+              product_name: o.product_name,
+              status: o.status,
+              total_price: totalPrice,
+              piutang: piutang,
+              created_at: o.created_at
+           });
+        }
       }
     });
 
@@ -505,6 +549,8 @@ export const AdminDashboard = () => {
     return {
       totalOmzet,
       omzetLabel: formatRupiah(totalOmzet),
+      totalPiutang,
+      piutangLabel: formatRupiah(totalPiutang),
       totalProfit,
       profitLabel: formatRupiah(totalProfit),
       grossProfitLabel: formatRupiah(grossProfit),
@@ -519,6 +565,8 @@ export const AdminDashboard = () => {
       statusCounts,
       hppBreakdown: Object.values(hppBreakdownMap).sort((a,b) => b.totalHpp - a.totalHpp),
       manualBreakdown: Object.values(manualBreakdownMap).sort((a,b) => b.total - a.total),
+      piutangList: piutangList.sort((a, b) => b.piutang - a.piutang),
+      paymentTypes: Object.values(paymentTypesMap).sort((a, b) => b.total - a.total),
       totalPengeluaranManual,
       totalHpp: totalPengeluaran - totalPengeluaranManual
     };
@@ -619,7 +667,7 @@ export const AdminDashboard = () => {
         <div className="flex-1 flex flex-col gap-6 min-w-0">
 
           {/* Stat Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard
               label="Total Omzet"
               value={stats.omzetLabel}
@@ -630,6 +678,15 @@ export const AdminDashboard = () => {
               positive={stats.growth === null || stats.growth >= 0}
               accentColor="bg-[#607d6e]"
               bar={[40, 65, 45, 80, 55, 70, 90]}
+            />
+            <StatCard
+              label="Total Piutang"
+              value={stats.piutangLabel}
+              sub={`${stats.piutangList.length} pesanan`}
+              icon={<Wallet size={18} />}
+              positive={false}
+              accentColor="bg-amber-600"
+              bar={[20, 30, 25, 40, 35, 50, 45]}
             />
             <StatCard
               label="Total Pesanan"
@@ -802,6 +859,54 @@ export const AdminDashboard = () => {
             )}
           </div>
 
+
+
+          {/* Piutang Table */}
+          <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-6 mb-6">
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center">
+                  <CreditCard size={18} className="text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-[#1A1D1B]">Data Piutang</h3>
+                  <p className="text-xs font-medium text-[#646A66]">Pesanan tervalidasi yang belum lunas</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-extrabold text-[#1A1D1B]">{stats.piutangLabel}</p>
+                <p className="text-[10px] font-bold text-[#94a3b8]">{stats.piutangList.length} Pesanan</p>
+              </div>
+            </div>
+
+            {stats.piutangList.length === 0 ? (
+              <p className="text-sm text-[#646A66] font-medium text-center py-8">Tidak ada piutang.</p>
+            ) : (
+              <div className="overflow-x-auto max-h-[300px] custom-scrollbar">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 sticky top-0 z-10">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Klien</th>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Produk</th>
+                      <th className="text-right px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Total Harga</th>
+                      <th className="text-right px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Sisa Tagihan (Piutang)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {stats.piutangList.map((p, i) => (
+                      <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-4 py-3 font-bold text-[#1A1D1B] text-[12px]">{p.customer_name}</td>
+                        <td className="px-4 py-3 text-[#646A66] text-[12px] truncate max-w-[150px]">{p.product_name}</td>
+                        <td className="px-4 py-3 text-right font-semibold text-[#1A1D1B] text-[12px]">{formatRupiah(p.total_price)}</td>
+                        <td className="px-4 py-3 text-right font-extrabold text-amber-600 text-[12px]">{formatRupiah(p.piutang)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
         </div>
 
         {/* ══ RIGHT SIDEBAR ══════════════════════════════ */}
@@ -879,6 +984,30 @@ export const AdminDashboard = () => {
                   </div>
                   <div className="flex items-center gap-2 shrink-0 pl-2">
                     <span className="text-[11px] font-extrabold text-[#347B5A] bg-[#EAF4EF] px-2 py-0.5 rounded-lg">{prod.count}x</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Payment Types Breakdown (Mini) */}
+          <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-extrabold text-[#1A1D1B]">Metode Pembayaran</h3>
+              <Wallet size={16} className="text-indigo-600" />
+            </div>
+            <div className="flex flex-col gap-3">
+              {stats.paymentTypes.length === 0 ? (
+                 <p className="text-xs text-[#646A66] text-center py-4">Belum ada data</p>
+              ) : stats.paymentTypes.map((pt, i) => (
+                <div key={pt.type} className="flex flex-col gap-2 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-bold text-[#1A1D1B]">{pt.type === 'TRF' ? 'Transfer' : pt.type}</span>
+                    <span className="text-[11px] font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">{pt.orders.length} Trx</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-[#646A66]">Total</span>
+                    <span className="text-[13px] font-black text-[#1A1D1B]">{formatRupiah(pt.total)}</span>
                   </div>
                 </div>
               ))}
