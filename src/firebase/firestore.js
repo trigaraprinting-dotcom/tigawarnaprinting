@@ -1,4 +1,4 @@
-import { collection, query, where, orderBy, getDocs, addDoc, updateDoc, doc, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, orderBy, getDocs, addDoc, updateDoc, doc, serverTimestamp, onSnapshot, runTransaction } from 'firebase/firestore';
 import { db } from './firebaseConfig';
 
 export const ROLES = {
@@ -25,9 +25,26 @@ export const ORDER_STATUS = {
 
 export const createOrder = async (orderData) => {
   try {
+    const counterRef = doc(db, 'metadata', 'counters');
+    
+    const invoiceNumber = await runTransaction(db, async (transaction) => {
+      const counterDoc = await transaction.get(counterRef);
+      let newCount = 1;
+      
+      if (!counterDoc.exists()) {
+        transaction.set(counterRef, { invoice_count: newCount });
+      } else {
+        newCount = (counterDoc.data().invoice_count || 0) + 1;
+        transaction.update(counterRef, { invoice_count: newCount });
+      }
+      
+      return `INV${String(newCount).padStart(6, '0')}`;
+    });
+
     const docRef = await addDoc(collection(db, 'orders'), {
       status: orderData.status || ORDER_STATUS.PENDING,
       ...orderData,
+      invoice_number: invoiceNumber,
       created_at: serverTimestamp(),
       updated_at: serverTimestamp()
     });
@@ -37,7 +54,6 @@ export const createOrder = async (orderData) => {
     throw error;
   }
 };
-
 export const updateOrder = async (orderId, orderData) => {
   try {
     const orderRef = doc(db, 'orders', orderId);

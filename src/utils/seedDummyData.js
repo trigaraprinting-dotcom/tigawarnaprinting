@@ -1,4 +1,4 @@
-import { collection, doc, writeBatch, getDocs, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, writeBatch, getDocs, getDoc, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase/firebaseConfig';
 
 const DEFAULT_CATEGORIES = [
@@ -74,6 +74,10 @@ function daysAgo(n) {
 export async function seedDummyData() {
   const batch = writeBatch(db);
   let count = 0;
+  
+  const counterRef = doc(db, 'metadata', 'counters');
+  const counterSnap = await getDoc(counterRef);
+  let currentInvoiceCount = counterSnap.exists() ? (counterSnap.data().invoice_count || 0) : 0;
 
   for (let i = 0; i < 40; i++) {
     const product = randomItem(PRODUCTS);
@@ -162,9 +166,18 @@ export async function seedDummyData() {
       updated_at:     createdAt,
       dp_confirmed_at: dpConfirmedAt,
       paid_at: paidAt,
+      
+      invoice_number: `INV${String(++currentInvoiceCount).padStart(6, '0')}`,
     });
     count++;
-    if (count % 20 === 0) await batch.commit();
+  }
+
+  if (currentInvoiceCount > 0) {
+    if (!counterSnap.exists()) {
+      batch.set(counterRef, { invoice_count: currentInvoiceCount });
+    } else {
+      batch.update(counterRef, { invoice_count: currentInvoiceCount });
+    }
   }
 
   await batch.commit();
