@@ -4,14 +4,18 @@ const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
 const Row = ({ label, val }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '60px 6px 1fr', lineHeight: '1.15' }}>
-    <span>{label}</span><span>:</span><span style={{ wordBreak: 'break-word' }}>{val}</span>
+  <div style={{ display: 'flex', lineHeight: '1.2', marginBottom: '2px' }}>
+    <span style={{ width: '100px', flexShrink: 0 }}>{label}</span>
+    <span style={{ width: '12px', flexShrink: 0 }}>:</span>
+    <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
 
 const PayRow = ({ label, val, bold }) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: bold ? '700' : 'normal' }}>
-    <span>{label}</span><span>{val}</span>
+  <div style={{ display: 'flex', fontWeight: bold ? '700' : 'normal', marginBottom: '2px' }}>
+    <span style={{ width: '125px', flexShrink: 0 }}>{label}</span>
+    <span style={{ width: '12px', flexShrink: 0 }}>:</span>
+    <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
 
@@ -45,11 +49,11 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   };
 
   const S = {
-    wrap:    { fontSize: '10pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: '800', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none' },
+    wrap:    { fontSize: '13pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: 'normal', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none' },
     center:  { textAlign: 'center' },
-    dash:    { borderBottom: '2px dashed black', margin: '5px 0' },
+    dash:    { borderBottom: '1px dashed black', margin: '6px 0' },
     section: { marginBottom: '4px' },
-    tiny:    { fontSize: '9pt', fontWeight: '800' },
+    tiny:    { fontSize: '12pt', fontWeight: 'normal' },
   };
 
   return (
@@ -58,8 +62,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* HEADER */}
         <div style={{ ...S.center, marginBottom: '6px' }}>
-          <div style={{ fontWeight: '900', fontSize: '12pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
-          <div style={{ ...S.tiny, lineHeight: '1.2', marginTop: '2px' }}>
+          <div style={{ fontWeight: 'normal', fontSize: '14pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
+          <div style={{ ...S.tiny, lineHeight: '1.2', marginTop: '4px' }}>
             Jl. Sultan Agung No. 52, Cokoleo,<br />Kepanjen, Kab. Malang Jawa Timur
           </div>
         </div>
@@ -82,11 +86,11 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         <div style={S.section}>
           {(orderToPrint.items && orderToPrint.items.length > 0) ? (
             orderToPrint.items.map((it, idx) => (
-              <div key={idx} style={{ marginBottom: '4px' }}>
-                <div style={{ fontWeight: '700' }}>
+              <div key={idx} style={{ marginBottom: '6px' }}>
+                <div style={{ fontWeight: 'normal' }}>
                   {idx+1}. {it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                   <span>{formatRupiah(Number(it.harga_satuan || it.product_sell_price || 0))} x{it.quantity}</span>
                   <span>{formatRupiah(calcItemTotal(it))}</span>
                 </div>
@@ -196,20 +200,20 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         <div style={S.dash} />
 
         {/* FOOTER */}
-        <div style={{ ...S.center, ...S.tiny }}>
-          <div>Tlp/Wa : 082132418501/085385298224</div>
-          <div style={{ fontWeight: '700', margin: '2px 0' }}>- TERIMA KASIH -</div>
+        <div style={{ ...S.center, ...S.tiny, marginTop: '8px' }}>
+          <div>Telp. 082132418501</div>
+          <div>Wa. 082132418501</div>
+          <div style={{ margin: '8px 0' }}>- TERIMA KASIH -</div>
         </div>
 
         {/* STRUK UANG MUKA warning */}
         {!isDone && (
           <div style={{
-            border: '1px solid #000',
-            padding: '3px 6px',
+            padding: '3px 0',
             margin: '4px 0',
             textAlign: 'center',
           }}>
-            <div style={{ fontWeight: '900', fontSize: '7.5pt' }}>⚠ STRUK UANG MUKA</div>
+            <div style={{ fontWeight: 'normal', fontSize: '13pt' }}>⚠ STRUK UANG MUKA</div>
             <div style={{ ...S.tiny }}>
               Belum lunas. Sisa: {formatRupiah(sisa)}
             </div>
@@ -217,7 +221,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         )}
 
         {/* DISCLAIMER */}
-        <div style={{ ...S.center, ...S.tiny, lineHeight: '1.15', marginTop: '3px' }}>
+        <div style={{ ...S.center, ...S.tiny, lineHeight: '1.20', marginTop: '3px' }}>
           periksa kembali pesanan anda. kesalahan pemesanan
           karena kelalaian customer tidak dapat dikembalikan.
           invoice hilang dikenakan biaya cetak ulang struk

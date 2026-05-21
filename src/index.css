@@ -145,13 +145,13 @@
 
   /* Struk thermal styling */
   .thermal-receipt {
-    width: 80mm !important;
+    width: 100% !important;
     max-width: 80mm !important;
     margin: 0 auto !important;
-    padding: 2mm 6mm !important;
+    padding: 0mm 2mm !important;
     font-family: 'Consolas', 'Monaco', 'Lucida Console', 'Liberation Mono', monospace !important;
-    font-size: 10pt !important;
-    font-weight: 800 !important;
+    font-size: 13pt !important;
+    font-weight: normal !important;
     color: black !important;
     background: white !important;
     line-height: 1.2 !important;
