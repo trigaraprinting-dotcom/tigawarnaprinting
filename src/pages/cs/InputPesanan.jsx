@@ -632,6 +632,7 @@ export const InputPesanan = () => {
             </button>
           </div>
         </form>
+        <p className="text-center text-xs text-slate-300 mt-4">v1.1 (Invoice Fixed)</p>
       </div>
     </div>
   );
