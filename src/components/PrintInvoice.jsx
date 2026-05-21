@@ -169,8 +169,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           <PayRow label="Subtotal" val={formatRupiah(total)} />
           <PayRow label="Total"    val={formatRupiah(total)} bold />
 
-          {isDone ? (
-            hasDP ? (
+          {isDone || sisa <= 0 ? (
+            (hasDP && sisa > 0) ? (
               <>
                 <PayRow label="DP"              val={formatRupiah(dp)} />
                 <PayRow label="Pelunasan"       val={formatRupiah(sisa)} />
@@ -178,11 +178,20 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
                 <PayRow label="Kembali"         val={formatRupiah(Math.max(0, orderToPrint.final_change_amount || 0))} />
                 <PayRow label="Tipe Bayar"      val={(orderToPrint.final_payment_type || 'TRF').toUpperCase()} />
               </>
+            ) : (hasDP && sisa <= 0) ? (
+              <>
+                <PayRow label="Bayar Lunas"     val={formatRupiah(dp)} />
+                <PayRow label="Terima"          val={formatRupiah(orderToPrint.dp_amount_received || orderToPrint.final_amount_received || 0)} />
+                <PayRow label="Kembali"         val={formatRupiah(Math.max(0, orderToPrint.dp_change_amount || orderToPrint.final_change_amount || 0))} />
+                <PayRow label="Tipe Bayar"      val={(orderToPrint.dp_payment_type || orderToPrint.final_payment_type || 'TRF').toUpperCase()} />
+                <PayRow label="Status"          val="LUNAS" bold />
+              </>
             ) : (
               <>
                 <PayRow label="Terima"     val={formatRupiah(orderToPrint.final_amount_received || 0)} />
                 <PayRow label="Kembali"    val={formatRupiah(Math.max(0, orderToPrint.final_change_amount || 0))} />
                 <PayRow label="Tipe Bayar" val={(orderToPrint.final_payment_type || 'TRF').toUpperCase()} />
+                <PayRow label="Status"     val="LUNAS" bold />
               </>
             )
           ) : (
@@ -207,7 +216,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         </div>
 
         {/* STRUK UANG MUKA warning */}
-        {!isDone && (
+        {(!isDone && sisa > 0) && (
           <div style={{
             padding: '3px 0',
             margin: '4px 0',

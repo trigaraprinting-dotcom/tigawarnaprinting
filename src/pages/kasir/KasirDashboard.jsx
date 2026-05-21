@@ -137,17 +137,17 @@ export const KasirDashboard = () => {
   const handleConfirmSelesai = async () => {
     if (!selectedOrderLunas) return;
     const sisa = Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0);
-    const received = tipeBayar === 'CASH' ? (Number(uangDiterima) || 0) : sisa;
-    const change = received - sisa;
+    const received = sisa <= 0 ? 0 : (tipeBayar === 'CASH' ? (Number(uangDiterima) || 0) : sisa);
+    const change = sisa <= 0 ? 0 : received - sisa;
 
-    if (tipeBayar === 'CASH' && change < 0) {
+    if (sisa > 0 && tipeBayar === 'CASH' && change < 0) {
       setErrorMsg('Uang pembayaran kurang! Tidak bisa dilunaskan.');
       return;
     }
 
     await changeStatus(selectedOrderLunas.id, 'done', {
       paid_at: new Date(),
-      final_payment_type: tipeBayar,
+      final_payment_type: sisa <= 0 ? '-' : tipeBayar,
       final_amount_received: received,
       final_change_amount: change,
     });
@@ -369,7 +369,7 @@ export const KasirDashboard = () => {
                                 {isLunas && (
                                   <button onClick={() => setSelectedOrderLunas(order)}
                                     className="flex items-center gap-1.5 text-white font-bold text-[11px] bg-indigo-600 px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all shadow-sm">
-                                    <PackageCheck size={14} /> Lunaskan
+                                    <PackageCheck size={14} /> {sisaTagihan <= 0 ? 'Serahkan' : 'Lunaskan'}
                                   </button>
                                 )}
                                 <button onClick={() => handlePrint(order)}
@@ -472,7 +472,7 @@ export const KasirDashboard = () => {
                           </div>
                        </div>
                        <button onClick={() => setSelectedOrderLunas(o)} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-100 text-indigo-600 bg-indigo-50 text-[10px] font-bold tracking-widest uppercase hover:bg-indigo-600 hover:text-white transition-all">
-                          Cek
+                          {Number(o.total_price) - Number(o.dp_amount || 0) <= 0 ? 'Serahkan' : 'Cek'}
                        </button>
                     </div>
                 ))}
@@ -633,13 +633,13 @@ export const KasirDashboard = () => {
           )}
         </Modal>
 
-        {/* Ã¢â€â‚¬Ã¢â€â‚¬ Modal: Pelunasan Akhir Ã¢â€â‚¬Ã¢â€â‚¬ */}
-        <Modal open={!!selectedOrderLunas} onClose={() => { setSelectedOrderLunas(null); setUangDiterima(''); setTipeBayar('TRF'); }} title="Konfirmasi Pelunasan & Penyerahan" size="sm">
+        {/* ── Modal: Pelunasan Akhir ── */}
+        <Modal open={!!selectedOrderLunas} onClose={() => { setSelectedOrderLunas(null); setUangDiterima(''); setTipeBayar('TRF'); }} title={selectedOrderLunas && (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0) ? "Konfirmasi Penyerahan" : "Konfirmasi Pelunasan & Penyerahan"} size="sm">
           {selectedOrderLunas && (
             <div className="space-y-4">
               <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-center shadow-inner">
                 <p className="text-[11px] font-extrabold text-indigo-700 uppercase tracking-widest mb-2">
-                  Sisa Tagihan Dilunaskan
+                  {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0 ? "Barang Lunas (Siap Serah)" : "Sisa Tagihan Dilunaskan"}
                 </p>
                 <p className="text-4xl font-black text-indigo-700 tracking-tight">
                   {formatRupiah(Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0))}
@@ -657,32 +657,34 @@ export const KasirDashboard = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 mt-2">
-                <div>
-                   <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Tipe Bayar</label>
-                   <select 
-                      value={tipeBayar} onChange={(e) => { setTipeBayar(e.target.value); setErrorMsg(''); }}
-                      className="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#C29656] focus:bg-white outline-none text-sm font-bold text-[#1A1D1B] transition-all"
-                   >
-                     <option value="TRF">Transfer (TRF)</option>
-                     <option value="CASH">Tunai (CASH)</option>
-                     <option value="QRIS">QRIS</option>
-                   </select>
+              {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) > 0 && (
+                <div className="grid grid-cols-2 gap-4 mt-2">
+                  <div>
+                     <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Tipe Bayar</label>
+                     <select 
+                        value={tipeBayar} onChange={(e) => { setTipeBayar(e.target.value); setErrorMsg(''); }}
+                        className="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#C29656] focus:bg-white outline-none text-sm font-bold text-[#1A1D1B] transition-all"
+                     >
+                       <option value="TRF">Transfer (TRF)</option>
+                       <option value="CASH">Tunai (CASH)</option>
+                       <option value="QRIS">QRIS</option>
+                     </select>
+                  </div>
+                  <div>
+                     <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Uang Diterima</label>
+                     <input 
+                        type="text" 
+                        value={tipeBayar === 'CASH' ? (uangDiterima ? Number(uangDiterima).toLocaleString('id-ID') : '') : (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0)).toLocaleString('id-ID')}
+                        onChange={e => { setUangDiterima(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }}
+                        disabled={tipeBayar !== 'CASH'}
+                        className={clsx("w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#C29656] focus:bg-white outline-none text-sm font-bold text-[#1A1D1B] transition-all", tipeBayar !== 'CASH' && "opacity-60 cursor-not-allowed")}
+                        placeholder="Nominal..."
+                     />
+                  </div>
                 </div>
-                <div>
-                   <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Uang Diterima</label>
-                   <input 
-                      type="text" 
-                      value={tipeBayar === 'CASH' ? (uangDiterima ? Number(uangDiterima).toLocaleString('id-ID') : '') : (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0)).toLocaleString('id-ID')}
-                      onChange={e => { setUangDiterima(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }}
-                      disabled={tipeBayar !== 'CASH'}
-                      className={clsx("w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#C29656] focus:bg-white outline-none text-sm font-bold text-[#1A1D1B] transition-all", tipeBayar !== 'CASH' && "opacity-60 cursor-not-allowed")}
-                      placeholder="Nominal..."
-                   />
-                </div>
-              </div>
+              )}
 
-              {tipeBayar === 'CASH' && uangDiterima !== '' && (
+              {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) > 0 && tipeBayar === 'CASH' && uangDiterima !== '' && (
                 (() => {
                    const change = (Number(uangDiterima) || 0) - (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0));
                    const isKurang = change < 0;
@@ -714,7 +716,7 @@ export const KasirDashboard = () => {
                   className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-600/25 disabled:opacity-50"
                 >
                   <PackageCheck size={16} />
-                  {isUpdating ? 'Memproses...' : 'Tandai Lunas'}
+                  {isUpdating ? 'Memproses...' : (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0 ? 'Serahkan Barang' : 'Lunaskan & Serahkan')}
                 </button>
               </div>
             </div>
