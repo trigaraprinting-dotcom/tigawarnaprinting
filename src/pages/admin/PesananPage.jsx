@@ -28,18 +28,7 @@ const formatDate = (ts) => {
 const getInvoiceNumber = (order) => {
   const invoice = order?.invoice_number || order?.invoice || order?.invoice_no || order?.invoiceId;
   if (invoice) return invoice;
-  
-  if (order?.id) {
-    // Convert the last 6 chars of ID to a pseudo-random 6-digit number
-    let hash = 0;
-    const str = order.id.slice(-6);
-    for (let i = 0; i < str.length; i++) {
-        hash = str.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    const fakeId = Math.abs(hash) % 1000000;
-    return `INV${String(fakeId).padStart(6, '0')}`;
-  }
-  return '-';
+  return order?.id ? `INV-${order.id.slice(-6).toUpperCase()}` : '-';
 };
 
 const getPaymentHandler = (order) => {
