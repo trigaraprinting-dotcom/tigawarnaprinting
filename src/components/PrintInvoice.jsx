@@ -5,16 +5,16 @@ const formatRupiah = (val) =>
 
 const Row = ({ label, val }) => (
   <div style={{ display: 'flex', lineHeight: '1.2', marginBottom: '2px' }}>
-    <span style={{ width: '100px', flexShrink: 0 }}>{label}</span>
-    <span style={{ width: '12px', flexShrink: 0 }}>:</span>
+    <span style={{ width: '90px', flexShrink: 0 }}>{label}</span>
+    <span style={{ width: '10px', flexShrink: 0 }}>:</span>
     <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
 
 const PayRow = ({ label, val, bold }) => (
   <div style={{ display: 'flex', fontWeight: bold ? '700' : 'normal', marginBottom: '2px' }}>
-    <span style={{ width: '125px', flexShrink: 0 }}>{label}</span>
-    <span style={{ width: '12px', flexShrink: 0 }}>:</span>
+    <span style={{ width: '105px', flexShrink: 0 }}>{label}</span>
+    <span style={{ width: '10px', flexShrink: 0 }}>:</span>
     <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
@@ -49,11 +49,11 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   };
 
   const S = {
-    wrap:    { fontSize: '13pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: 'normal', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none' },
+    wrap:    { fontSize: '11pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: 'normal', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none', paddingRight: '2mm' },
     center:  { textAlign: 'center' },
     dash:    { borderBottom: '1px dashed black', margin: '6px 0' },
     section: { marginBottom: '4px' },
-    tiny:    { fontSize: '12pt', fontWeight: 'normal' },
+    tiny:    { fontSize: '10pt', fontWeight: 'normal' },
   };
 
   return (
@@ -62,7 +62,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* HEADER */}
         <div style={{ ...S.center, marginBottom: '6px' }}>
-          <div style={{ fontWeight: 'normal', fontSize: '14pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
+          <div style={{ fontWeight: 'normal', fontSize: '12pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
           <div style={{ ...S.tiny, lineHeight: '1.2', marginTop: '4px' }}>
             Jl. Sultan Agung No. 52, Cokoleo,<br />Kepanjen, Kab. Malang Jawa Timur
           </div>
@@ -222,7 +222,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             margin: '4px 0',
             textAlign: 'center',
           }}>
-            <div style={{ fontWeight: 'normal', fontSize: '13pt' }}>⚠ STRUK UANG MUKA</div>
+            <div style={{ fontWeight: 'normal', fontSize: '11pt' }}>⚠ STRUK UANG MUKA</div>
             <div style={{ ...S.tiny }}>
               Belum lunas. Sisa: {formatRupiah(sisa)}
             </div>
