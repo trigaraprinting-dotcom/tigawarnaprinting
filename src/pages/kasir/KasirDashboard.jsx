@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useOrdersSnapshot, useOrderActions } from '../../hooks/useOrders';
 import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
@@ -20,6 +19,15 @@ const formatDate = (ts) => {
   const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 };
+
+const getRawRemainingBill = (order) =>
+  Math.max(0, Number(order.total_price || 0) - Number(order.dp_amount || 0));
+
+const isOrderPaid = (order) =>
+  order.status === 'done' || !!order.paid_at || getRawRemainingBill(order) <= 0;
+
+const getRemainingBill = (order) =>
+  isOrderPaid(order) ? 0 : getRawRemainingBill(order);
 
 const PAGE_SIZE = 10;
 
@@ -64,7 +72,7 @@ export const KasirDashboard = () => {
   const inProgressOrders = orders.filter(o => !['awaiting_dp', 'ready', 'done'].includes(o.status));
 
   const totalDP = awaitingDp.reduce((s, o) => s + Number(o.dp_amount || o.total_price * 0.5 || 0), 0);
-  const totalPelunasan = readyPelunasan.reduce((s, o) => s + (Number(o.total_price) - Number(o.dp_amount || 0)), 0);
+  const totalPelunasan = readyPelunasan.reduce((s, o) => s + getRemainingBill(o), 0);
   const totalPendapatan = doneOrders.reduce((s, o) => s + Number(o.total_price || 0), 0);
 
   // Progress logic
@@ -136,7 +144,7 @@ export const KasirDashboard = () => {
 
   const handleConfirmSelesai = async () => {
     if (!selectedOrderLunas) return;
-    const sisa = Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0);
+    const sisa = getRawRemainingBill(selectedOrderLunas);
     const received = sisa <= 0 ? 0 : (tipeBayar === 'CASH' ? (Number(uangDiterima) || 0) : sisa);
     const change = sisa <= 0 ? 0 : received - sisa;
 
@@ -166,7 +174,9 @@ export const KasirDashboard = () => {
     if (!orderToPrint) return;
     const t = setTimeout(() => handleReactPrint(), 250);
     return () => clearTimeout(t);
-  }, [orderToPrint]);
+  }, [orderToPrint, handleReactPrint]);
+
+  const selectedLunasRemaining = selectedOrderLunas ? getRawRemainingBill(selectedOrderLunas) : 0;
 
   return (
     <>
@@ -230,7 +240,7 @@ export const KasirDashboard = () => {
                <div className="flex gap-4 sm:gap-6 overflow-x-auto pb-4 hide-scrollbar snap-x px-2 -mx-2 pt-2">
                  {scrollQueue.map(o => {
                    const isDP = o.status === 'awaiting_dp';
-                   const sisa = Number(o.total_price) - Number(o.dp_amount || 0);
+                   const sisa = getRemainingBill(o);
 
                    return (
                      <div key={o.id} className="min-w-[280px] max-w-[280px] bg-white rounded-2xl p-5 shadow-[0_4px_20px_rgb(0,0,0,0.04)] border border-slate-100 snap-start flex flex-col group hover:border-[#C29656]/40 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer relative overflow-hidden" 
@@ -333,7 +343,7 @@ export const KasirDashboard = () => {
                         const isLunas = order.status === 'ready';
                         const isDone = order.status === 'done';
                         const isInProgress = !isDP && !isLunas && !isDone;
-                        const sisaTagihan = Number(order.total_price) - Number(order.dp_amount || 0);
+                        const sisaTagihan = getRemainingBill(order);
 
                         return (
                           <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
@@ -345,7 +355,7 @@ export const KasirDashboard = () => {
                             <td className="px-6 py-4">
                               <div className="scale-90 origin-left mb-1"><StatusBadge status={order.status} /></div>
                               <div className="scale-90 origin-left">
-                                <PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} />
+                                <PaymentStatusBadge isPaid={isOrderPaid(order)} />
                               </div>
                               {isDP && <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded uppercase tracking-wide mt-1 inline-block">Uang Muka</span>}
                               {isLunas && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded uppercase tracking-wide mt-1 inline-block">Pelunasan</span>}
@@ -480,7 +490,7 @@ export const KasirDashboard = () => {
                           </div>
                        </div>
                        <button onClick={() => setSelectedOrderLunas(o)} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-100 text-indigo-600 bg-indigo-50 text-[10px] font-bold tracking-widest uppercase hover:bg-indigo-600 hover:text-white transition-all">
-                          {Number(o.total_price) - Number(o.dp_amount || 0) <= 0 ? 'Serahkan' : 'Cek'}
+                          {getRemainingBill(o) <= 0 ? 'Serahkan' : 'Cek'}
                        </button>
                     </div>
                 ))}
@@ -642,15 +652,15 @@ export const KasirDashboard = () => {
         </Modal>
 
         {/* ── Modal: Pelunasan Akhir ── */}
-        <Modal open={!!selectedOrderLunas} onClose={() => { setSelectedOrderLunas(null); setUangDiterima(''); setTipeBayar('TRF'); }} title={selectedOrderLunas && (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0) ? "Konfirmasi Penyerahan" : "Konfirmasi Pelunasan & Penyerahan"} size="sm">
+        <Modal open={!!selectedOrderLunas} onClose={() => { setSelectedOrderLunas(null); setUangDiterima(''); setTipeBayar('TRF'); }} title={selectedOrderLunas && selectedLunasRemaining <= 0 ? "Konfirmasi Penyerahan" : "Konfirmasi Pelunasan & Penyerahan"} size="sm">
           {selectedOrderLunas && (
             <div className="space-y-4">
               <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-center shadow-inner">
                 <p className="text-[11px] font-extrabold text-indigo-700 uppercase tracking-widest mb-2">
-                  {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0 ? "Barang Lunas (Siap Serah)" : "Sisa Tagihan Dilunaskan"}
+                  {selectedLunasRemaining <= 0 ? "Barang Lunas (Siap Serah)" : "Sisa Tagihan Dilunaskan"}
                 </p>
                 <p className="text-4xl font-black text-indigo-700 tracking-tight">
-                  {formatRupiah(Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0))}
+                  {formatRupiah(selectedLunasRemaining)}
                 </p>
               </div>
 
@@ -665,7 +675,7 @@ export const KasirDashboard = () => {
                 </div>
               </div>
 
-              {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) > 0 && (
+              {selectedLunasRemaining > 0 && (
                 <div className="grid grid-cols-2 gap-4 mt-2">
                   <div>
                      <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Tipe Bayar</label>
@@ -682,7 +692,7 @@ export const KasirDashboard = () => {
                      <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Uang Diterima</label>
                      <input 
                         type="text" 
-                        value={tipeBayar === 'CASH' ? (uangDiterima ? Number(uangDiterima).toLocaleString('id-ID') : '') : (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0)).toLocaleString('id-ID')}
+                        value={tipeBayar === 'CASH' ? (uangDiterima ? Number(uangDiterima).toLocaleString('id-ID') : '') : selectedLunasRemaining.toLocaleString('id-ID')}
                         onChange={e => { setUangDiterima(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }}
                         disabled={tipeBayar !== 'CASH'}
                         className={clsx("w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-[#C29656] focus:bg-white outline-none text-sm font-bold text-[#1A1D1B] transition-all", tipeBayar !== 'CASH' && "opacity-60 cursor-not-allowed")}
@@ -692,9 +702,9 @@ export const KasirDashboard = () => {
                 </div>
               )}
 
-              {Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) > 0 && tipeBayar === 'CASH' && uangDiterima !== '' && (
+              {selectedLunasRemaining > 0 && tipeBayar === 'CASH' && uangDiterima !== '' && (
                 (() => {
-                   const change = (Number(uangDiterima) || 0) - (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0));
+                   const change = (Number(uangDiterima) || 0) - selectedLunasRemaining;
                    const isKurang = change < 0;
                    return (
                      <div className={clsx("rounded-xl p-3.5 flex justify-between items-center", isKurang ? "bg-red-50 text-red-600" : "bg-slate-100")}>
@@ -724,7 +734,7 @@ export const KasirDashboard = () => {
                   className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-600/25 disabled:opacity-50"
                 >
                   <PackageCheck size={16} />
-                  {isUpdating ? 'Memproses...' : (Number(selectedOrderLunas.total_price) - Number(selectedOrderLunas.dp_amount || 0) <= 0 ? 'Serahkan Barang' : 'Lunaskan & Serahkan')}
+                  {isUpdating ? 'Memproses...' : (selectedLunasRemaining <= 0 ? 'Serahkan Barang' : 'Lunaskan & Serahkan')}
                 </button>
               </div>
             </div>
