@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useOrdersSnapshot, useOrderActions } from '../../hooks/useOrders';
@@ -160,8 +160,13 @@ export const KasirDashboard = () => {
 
   const handlePrint = (order) => {
     setOrderToPrint(order);
-    setTimeout(() => handleReactPrint(), 100);
   };
+
+  useEffect(() => {
+    if (!orderToPrint) return;
+    const t = setTimeout(() => handleReactPrint(), 250);
+    return () => clearTimeout(t);
+  }, [orderToPrint]);
 
   return (
     <>

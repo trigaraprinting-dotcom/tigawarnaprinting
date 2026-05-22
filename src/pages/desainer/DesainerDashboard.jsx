@@ -32,12 +32,46 @@ export const DesainerDashboard = () => {
   // Load only orders with status 'designing' from Firestore
   const { orders: allDesigning, loading } = useOrdersSnapshot({ status: 'designing' });
 
-  // Then filter client-side by the assigned designer email (check global or within items)
+  // Filter pesanan yang di-assign ke desainer ini (case-insensitive email)
+  const userEmail = user?.email?.toLowerCase();
   const designerOrders = allDesigning.filter(o => {
+    if (!userEmail) return false;
+
     if (o.items && o.items.length > 0) {
-      return o.items.some(it => it.needs_design && it.designer_email === user?.email);
+      // Cek di level item terlebih dahulu (case-insensitive)
+      const hasDesignerInItems = o.items.some(
+        it => it.needs_design && it.designer_email?.toLowerCase() === userEmail
+      );
+      if (hasDesignerInItems) return true;
+
+      // Fallback ke top-level designer_email jika item-level tidak cocok
+      const hasDesignerTopLevel =
+        o.needs_design && o.designer_email?.toLowerCase() === userEmail;
+
+      if (!hasDesignerInItems && o.items.some(it => it.needs_design)) {
+        console.log('[DesainerDashboard Debug] Order tidak cocok email di item, cek top-level:', {
+          orderId: o.id,
+          customer: o.customer_name,
+          userEmail: user?.email,
+          topLevelDesignerEmail: o.designer_email,
+          hasDesignerTopLevel,
+          itemsDesign: o.items.filter(it => it.needs_design).map(it => ({
+            product: it.product_name,
+            designer_email: it.designer_email,
+          })),
+        });
+      }
+      return hasDesignerTopLevel;
     }
-    return o.designer_email === user?.email;
+
+    // Pesanan legacy (single-item tanpa array items)
+    return o.needs_design && o.designer_email?.toLowerCase() === userEmail;
+  });
+  
+  console.log('[DesainerDashboard Debug] Summary:', {
+    userEmail: user?.email,
+    allDesigningCount: allDesigning.length,
+    designerOrdersCount: designerOrders.length,
   });
 
   const filtered = designerOrders.filter(o => {

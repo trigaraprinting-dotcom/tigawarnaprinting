@@ -73,6 +73,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
     tiny:    { fontSize: '10pt', fontWeight: 'normal' },
   };
 
+  let seqIndex = 0;
+
   return (
     <div className="screen-hidden-print-only">
       <div className="thermal-receipt" style={S.wrap} ref={ref}>
@@ -102,27 +104,35 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         {/* ITEMS */}
         <div style={S.section}>
           {(orderToPrint.items && orderToPrint.items.length > 0) ? (
-            orderToPrint.items.map((it, idx) => (
-              <div key={idx} style={{ marginBottom: '6px' }}>
-                <div style={{ fontWeight: 'normal' }}>
-                  {idx+1}. {it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name}
+            orderToPrint.items.map((it, idx) => {
+              seqIndex++;
+              return (
+                <div key={idx} style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. {it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(Number(it.harga_satuan || it.product_sell_price || 0))} x{it.quantity}</span>
+                    <span>{formatRupiah(calcItemTotal(it))}</span>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
-                  <span>{formatRupiah(Number(it.harga_satuan || it.product_sell_price || 0))} x{it.quantity}</span>
-                  <span>{formatRupiah(calcItemTotal(it))}</span>
-                </div>
-              </div>
-            ))
+              );
+            })
           ) : (
-            <>
-              <div style={{ textTransform: 'uppercase', fontWeight: '700' }}>
-                1. {orderToPrint.file_name && orderToPrint.file_name !== '-' ? `${orderToPrint.file_name} | ${orderToPrint.product_name}` : orderToPrint.product_name}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
-                <span>{formatRupiah(printTotal)}</span>
-              </div>
-            </>
+            (() => {
+              seqIndex++;
+              return (
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. {orderToPrint.file_name && orderToPrint.file_name !== '-' ? `${orderToPrint.file_name} | ${orderToPrint.product_name}` : orderToPrint.product_name}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
+                    <span>{formatRupiah(printTotal)}</span>
+                  </div>
+                </div>
+              );
+            })()
           )}
 
           {/* Jasa Desain (Aggregated) */}
@@ -136,14 +146,18 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             const qty = designItems.length > 0 ? designItems.length : (legacyDesign > 0 ? 1 : 0);
 
             if (totalDesign > 0) {
+              seqIndex++;
+              const unitPriceDesign = Math.round(totalDesign / qty);
               return (
-                <React.Fragment>
-                  <div style={{ fontWeight: '700' }}>JASA DESAIN</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                    <span>Jasa Desain x{qty}</span>
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA DESAIN
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(unitPriceDesign)} x{qty}</span>
                     <span>{formatRupiah(totalDesign)}</span>
                   </div>
-                </React.Fragment>
+                </div>
               );
             }
             return null;
@@ -154,14 +168,19 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             const cuttingItems = orderToPrint.items?.filter(it => Number(it.ongkos_potong) > 0) || [];
             const totalCutting = cuttingItems.reduce((s, it) => s + Number(it.ongkos_potong), 0);
             if (totalCutting > 0) {
+              seqIndex++;
+              const qty = cuttingItems.length;
+              const unitPriceCutting = Math.round(totalCutting / qty);
               return (
-                <React.Fragment>
-                  <div style={{ fontWeight: '700' }}>JASA CUTTING</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                    <span>Jasa Cutting x{cuttingItems.length}</span>
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA CUTTING
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(unitPriceCutting)} x{qty}</span>
                     <span>{formatRupiah(totalCutting)}</span>
                   </div>
-                </React.Fragment>
+                </div>
               );
             }
             return null;
@@ -172,14 +191,19 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             const pasangKayuItems = orderToPrint.items?.filter(it => it.jasa_pasang_kayu && Number(it.harga_pasang_kayu) > 0) || [];
             const totalPasangKayu = pasangKayuItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_pasang_kayu), 0);
             if (totalPasangKayu > 0) {
+              seqIndex++;
+              const qty = pasangKayuItems.length;
+              const unitPricePasangKayu = Math.round(totalPasangKayu / qty);
               return (
-                <React.Fragment>
-                  <div style={{ fontWeight: '700' }}>JASA PASANG KAYU</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                    <span>Jasa Pasang Kayu x{pasangKayuItems.length}</span>
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA PASANG KAYU
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(unitPricePasangKayu)} x{qty}</span>
                     <span>{formatRupiah(totalPasangKayu)}</span>
                   </div>
-                </React.Fragment>
+                </div>
               );
             }
             return null;
@@ -190,29 +214,88 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             const lipatPressItems = orderToPrint.items?.filter(it => it.jasa_lipat_press && Number(it.harga_lipat_press) > 0) || [];
             const totalLipatPress = lipatPressItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_lipat_press), 0);
             if (totalLipatPress > 0) {
+              seqIndex++;
+              const qty = lipatPressItems.length;
+              const unitPriceLipatPress = Math.round(totalLipatPress / qty);
               return (
-                <React.Fragment>
-                  <div style={{ fontWeight: '700' }}>JASA LIPAT PRESS</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                    <span>Jasa Lipat Press x{lipatPressItems.length}</span>
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA LIPAT PRESS
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(unitPriceLipatPress)} x{qty}</span>
                     <span>{formatRupiah(totalLipatPress)}</span>
                   </div>
-                </React.Fragment>
+                </div>
               );
             }
             return null;
           })()}
 
           {/* Legacy order-level ongkos_potong fallback */}
-          {(!orderToPrint.items || orderToPrint.items.length === 0) && orderToPrint.ongkos_potong > 0 && (
-            <>
-              <div style={{ fontWeight: '700' }}>JASA CUTTING</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
-                <span>{formatRupiah(orderToPrint.ongkos_potong)} x1</span>
-                <span>{formatRupiah(orderToPrint.ongkos_potong)}</span>
-              </div>
-            </>
-          )}
+          {(() => {
+            const hasNoItems = !orderToPrint.items || orderToPrint.items.length === 0;
+            const cuttingPrice = Number(orderToPrint.ongkos_potong || 0);
+            if (hasNoItems && cuttingPrice > 0) {
+              seqIndex++;
+              return (
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA CUTTING
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(cuttingPrice)} x1</span>
+                    <span>{formatRupiah(cuttingPrice)}</span>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Legacy order-level jasa_pasang_kayu fallback */}
+          {(() => {
+            const hasNoItems = !orderToPrint.items || orderToPrint.items.length === 0;
+            const price = Number(orderToPrint.harga_pasang_kayu || 0);
+            if (hasNoItems && orderToPrint.jasa_pasang_kayu && price > 0) {
+              seqIndex++;
+              const totalService = calcServiceTotal(orderToPrint, orderToPrint.harga_pasang_kayu);
+              return (
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA PASANG KAYU
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(totalService)} x1</span>
+                    <span>{formatRupiah(totalService)}</span>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Legacy order-level jasa_lipat_press fallback */}
+          {(() => {
+            const hasNoItems = !orderToPrint.items || orderToPrint.items.length === 0;
+            const price = Number(orderToPrint.harga_lipat_press || 0);
+            if (hasNoItems && orderToPrint.jasa_lipat_press && price > 0) {
+              seqIndex++;
+              const totalService = calcServiceTotal(orderToPrint, orderToPrint.harga_lipat_press);
+              return (
+                <div style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. JASA LIPAT PRESS
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(totalService)} x1</span>
+                    <span>{formatRupiah(totalService)}</span>
+                  </div>
+                </div>
+              );
+            }
+            return null;
+          })()}
         </div>
 
         <div style={S.dash} />

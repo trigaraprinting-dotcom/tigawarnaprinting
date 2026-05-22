@@ -285,8 +285,8 @@ export const PesananPage = () => {
                       </div>
                       {item.file_name && <p className="text-xs text-slate-400 mb-1">File: {item.file_name}</p>}
                       {(item.width || item.height) && <p className="text-xs text-slate-400 mb-1">Ukuran: {item.width} × {item.height} {item.unit || 'cm'}</p>}
-                      {item.jasa_pasang_kayu && <p className="text-xs font-semibold text-indigo-600">+ Jasa Pasang Kayu: {formatRupiah(item.jasa_pasang_kayu_price)}</p>}
-                      {item.jasa_lipat_press && <p className="text-xs font-semibold text-rose-600">+ Jasa Lipat/Press: {formatRupiah(item.jasa_lipat_press_price)}</p>}
+                      {item.jasa_pasang_kayu && <p className="text-xs font-semibold text-indigo-600">+ Jasa Pasang Kayu: {formatRupiah(item.harga_pasang_kayu)}</p>}
+                      {item.jasa_lipat_press && <p className="text-xs font-semibold text-rose-600">+ Jasa Lipat/Press: {formatRupiah(item.harga_lipat_press)}</p>}
                     </div>
                   ))}
                 </div>

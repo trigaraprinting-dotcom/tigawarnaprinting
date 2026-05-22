@@ -86,6 +86,10 @@ export const EditPesanan = () => {
               needs_design: data.needs_design || false,
               designer_email: data.designer_email || '',
               design_price: data.design_price || '',
+              jasa_pasang_kayu: data.jasa_pasang_kayu || false,
+              harga_pasang_kayu: data.harga_pasang_kayu || '',
+              jasa_lipat_press: data.jasa_lipat_press || false,
+              harga_lipat_press: data.harga_lipat_press || '',
             }];
           } else if (fetchedItems.length > 0) {
             // ensure older items have these fields
@@ -95,6 +99,10 @@ export const EditPesanan = () => {
               needs_design: it.needs_design || false,
               designer_email: it.designer_email || '',
               design_price: it.design_price || '',
+              jasa_pasang_kayu: it.jasa_pasang_kayu || false,
+              harga_pasang_kayu: it.harga_pasang_kayu || '',
+              jasa_lipat_press: it.jasa_lipat_press || false,
+              harga_lipat_press: it.harga_lipat_press || '',
             }));
           }
 
@@ -380,6 +388,19 @@ export const EditPesanan = () => {
       const isAnyDesign = items.some(it => it.needs_design);
       const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
       const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
+
+      // DEBUG: Log designer info
+      console.log('[EditPesanan Debug] Update Pesanan dengan Desain:', {
+        isAnyDesign,
+        fallbackDesigner,
+        itemsWithDesign: items.filter(it => it.needs_design).map(it => ({
+          product_name: it.product_name,
+          needs_design: it.needs_design,
+          designer_email: it.designer_email,
+          design_price: it.design_price,
+        })),
+        totalItems: items.length,
+      });
 
       await editOrder(id, {
         customer_name: form.customer_name,

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
@@ -65,8 +65,13 @@ export const CSDashboard = () => {
 
   const handlePrint = (order) => {
     setOrderToPrint(order);
-    setTimeout(() => handleReactPrint(), 100);
   };
+
+  useEffect(() => {
+    if (!orderToPrint) return;
+    const t = setTimeout(() => handleReactPrint(), 250);
+    return () => clearTimeout(t);
+  }, [orderToPrint]);
 
   // Derived statistics
   const totalDone        = orders.filter(o => o.status === 'done').length;
@@ -502,6 +507,10 @@ export const CSDashboard = () => {
                       needs_design: selectedOrder.needs_design,
                       design_price: selectedOrder.design_price,
                       file_name: selectedOrder.file_name,
+                      jasa_pasang_kayu: selectedOrder.jasa_pasang_kayu,
+                      harga_pasang_kayu: selectedOrder.harga_pasang_kayu,
+                      jasa_lipat_press: selectedOrder.jasa_lipat_press,
+                      harga_lipat_press: selectedOrder.harga_lipat_press,
                     }]
                 ).map((it, idx) => {
                   const pVal = Number(it.panjang) || 0;

@@ -311,6 +311,19 @@ export const InputPesanan = () => {
       const isAnyDesign = items.some(it => it.needs_design);
       const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
       const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
+      
+      // DEBUG: Log designer info
+      console.log('[InputPesanan Debug] Pesanan dengan Desain:', {
+        isAnyDesign,
+        fallbackDesigner,
+        itemsWithDesign: items.filter(it => it.needs_design).map(it => ({
+          product_name: it.product_name,
+          needs_design: it.needs_design,
+          designer_email: it.designer_email,
+          design_price: it.design_price,
+        })),
+        totalItems: items.length,
+      });
 
       await addOrder({
         customer_name: form.customer_name,
