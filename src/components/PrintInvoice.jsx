@@ -51,6 +51,20 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
     return harga * qty;
   };
 
+  const calcPerimeter = (it) => {
+    const p = Number(it.panjang || 0) || 0;
+    const l = Number(it.lebar || 0) || 0;
+    return p > 0 && l > 0 ? 2 * (p + l) : 0;
+  };
+
+  const calcServiceTotal = (it, servicePrice) => {
+    const price = Number(servicePrice) || 0;
+    if (price <= 0) return 0;
+    const qty = Math.max(1, Number(it.quantity || 0) || 1);
+    const perimeter = calcPerimeter(it);
+    return price * qty * (perimeter > 0 ? perimeter : 1);
+  };
+
   const S = {
     wrap:    { fontSize: '8pt', fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif", fontWeight: 'normal', lineHeight: '1.3', color: 'black', WebkitFontSmoothing: 'none', paddingRight: '2mm' },
     center:  { textAlign: 'center' },
@@ -156,7 +170,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           {/* Jasa Pasang Kayu (Aggregated) */}
           {(() => {
             const pasangKayuItems = orderToPrint.items?.filter(it => it.jasa_pasang_kayu && Number(it.harga_pasang_kayu) > 0) || [];
-            const totalPasangKayu = pasangKayuItems.reduce((s, it) => s + Number(it.harga_pasang_kayu), 0);
+            const totalPasangKayu = pasangKayuItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_pasang_kayu), 0);
             if (totalPasangKayu > 0) {
               return (
                 <React.Fragment>
@@ -174,7 +188,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           {/* Jasa Lipat Press (Aggregated) */}
           {(() => {
             const lipatPressItems = orderToPrint.items?.filter(it => it.jasa_lipat_press && Number(it.harga_lipat_press) > 0) || [];
-            const totalLipatPress = lipatPressItems.reduce((s, it) => s + Number(it.harga_lipat_press), 0);
+            const totalLipatPress = lipatPressItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_lipat_press), 0);
             if (totalLipatPress > 0) {
               return (
                 <React.Fragment>

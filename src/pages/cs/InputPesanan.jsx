@@ -159,6 +159,20 @@ export const InputPesanan = () => {
    *   + ongkos_potong (opsional, hanya satuan Lembar)
    *   + design_price (jika butuh desain)
    */
+  const getItemPerimeter = (item) => {
+    const p = Number(item.panjang) || 0;
+    const l = Number(item.lebar) || 0;
+    return p > 0 && l > 0 ? 2 * (p + l) : 0;
+  };
+
+  const calculateServiceTotal = (item, servicePrice) => {
+    const price = Number(servicePrice) || 0;
+    if (price <= 0) return 0;
+    const qtyNum = Math.max(1, Number(item.quantity) || 1);
+    const perimeter = getItemPerimeter(item);
+    return price * qtyNum * (perimeter > 0 ? perimeter : 1);
+  };
+
   const calculateItemTotal = (item) => {
     const hargaDasarNum = Number(item.harga_satuan) || 0;
     const qtyNum = Number(item.quantity) || 0;
@@ -181,8 +195,8 @@ export const InputPesanan = () => {
       const itemBase = calculateItemTotal(it);
       const ongkos = Number(it.ongkos_potong) || 0;
       const design = it.needs_design ? (Number(it.design_price) || 0) : 0;
-      const pasangKayu = it.jasa_pasang_kayu ? (Number(it.harga_pasang_kayu) || 0) : 0;
-      const lipatPress = it.jasa_lipat_press ? (Number(it.harga_lipat_press) || 0) : 0;
+      const pasangKayu = it.jasa_pasang_kayu ? calculateServiceTotal(it, it.harga_pasang_kayu) : 0;
+      const lipatPress = it.jasa_lipat_press ? calculateServiceTotal(it, it.harga_lipat_press) : 0;
       return s + itemBase + ongkos + design + pasangKayu + lipatPress;
     }, 0);
   };
@@ -583,15 +597,27 @@ export const InputPesanan = () => {
                     {/* Jika ada multiple items, tampilkan per-item breakdown */}
                     {displayItems.length > 0 ? (
                       <div className="space-y-2">
-                        {displayItems.map((it, i) => (
-                          <div key={i} className={`flex justify-between items-center text-slate-500 ${editingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
-                            <div>
-                              <div className="font-semibold text-slate-700">{i+1}. {it.product_name} {editingIndex === i ? '(Sedang diedit)' : ''}</div>
-                              <div className="text-xs">{it.panjang && it.lebar ? `Luas ${it.panjang}×${it.lebar}` : ''} {it.quantity} × Rp {(Number(it.harga_satuan) || 0).toLocaleString('id-ID')}</div>
+                        {displayItems.map((it, i) => {
+                          const p = Number(it.panjang) || 0;
+                          const l = Number(it.lebar) || 0;
+                          const qty = Math.max(1, Number(it.quantity) || 1);
+                          const harga = Number(it.harga_satuan) || 0;
+                          const luas = p > 0 && l > 0 ? p * l : 0;
+                          const itemTotal = Number(calculateItemTotal(it));
+                          return (
+                            <div key={i} className={`flex justify-between items-center text-slate-500 ${editingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
+                              <div>
+                                <div className="font-semibold text-slate-700">{i+1}. {it.product_name} {editingIndex === i ? '(Sedang diedit)' : ''}</div>
+                                <div className="text-xs">
+                                  {luas > 0
+                                    ? `(${p}×${l}=${luas}) × Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`
+                                    : `Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`}
+                                </div>
+                              </div>
+                              <div className="font-bold text-slate-700">Rp {itemTotal.toLocaleString('id-ID')}</div>
                             </div>
-                            <div className="font-bold text-slate-700">Rp {Number(calculateItemTotal(it)).toLocaleString('id-ID')}</div>
-                          </div>
-                        ))}
+                          );
+                        })}
 
                         {(() => {
                           const totalCutting = displayItems.reduce((s, it) => s + (Number(it.ongkos_potong) || 0), 0);
@@ -622,12 +648,34 @@ export const InputPesanan = () => {
                         })()}
 
                         {(() => {
-                          const totalPasangKayu = displayItems.reduce((s, it) => s + (it.jasa_pasang_kayu ? Number(it.harga_pasang_kayu) || 0 : 0), 0);
+                          const breakdown = displayItems
+                            .filter(it => it.jasa_pasang_kayu)
+                            .map(it => {
+                              const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
+                              const qtyNum = Math.max(1, Number(it.quantity) || 1);
+                              const price = Number(it.harga_pasang_kayu) || 0;
+                              const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
+                              return {
+                                name: it.product_name,
+                                price,
+                                qtyNum,
+                                perimeter: perimeter > 0 ? perimeter : 1,
+                                itemTotal,
+                              };
+                            });
+                          const totalPasangKayu = breakdown.reduce((s, it) => s + it.itemTotal, 0);
                           if (totalPasangKayu > 0) {
                             return (
-                              <div className="flex justify-between items-center text-amber-700 bg-amber-50 px-2 py-1 rounded-lg">
-                                <span className="font-semibold flex items-center gap-1.5"><Hammer size={12} className="text-amber-600" /> Jasa Pasang Kayu</span>
-                                <span className="font-bold">Rp {totalPasangKayu.toLocaleString('id-ID')}</span>
+                              <div className="space-y-2 rounded-lg border border-amber-100 bg-amber-50 p-3">
+                                <div className="flex justify-between items-center text-amber-700">
+                                  <span className="font-semibold flex items-center gap-1.5"><Hammer size={12} className="text-amber-600" /> Jasa Pasang Kayu</span>
+                                  <span className="font-bold">Rp {totalPasangKayu.toLocaleString('id-ID')}</span>
+                                </div>
+                                {breakdown.map((item, idx) => (
+                                  <div key={idx} className="text-[11px] text-amber-700">
+                                    {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
+                                  </div>
+                                ))}
                               </div>
                             );
                           }
@@ -635,12 +683,34 @@ export const InputPesanan = () => {
                         })()}
 
                         {(() => {
-                          const totalLipatPress = displayItems.reduce((s, it) => s + (it.jasa_lipat_press ? Number(it.harga_lipat_press) || 0 : 0), 0);
+                          const breakdown = displayItems
+                            .filter(it => it.jasa_lipat_press)
+                            .map(it => {
+                              const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
+                              const qtyNum = Math.max(1, Number(it.quantity) || 1);
+                              const price = Number(it.harga_lipat_press) || 0;
+                              const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
+                              return {
+                                name: it.product_name,
+                                price,
+                                qtyNum,
+                                perimeter: perimeter > 0 ? perimeter : 1,
+                                itemTotal,
+                              };
+                            });
+                          const totalLipatPress = breakdown.reduce((s, it) => s + it.itemTotal, 0);
                           if (totalLipatPress > 0) {
                             return (
-                              <div className="flex justify-between items-center text-blue-700 bg-blue-50 px-2 py-1 rounded-lg">
-                                <span className="font-semibold flex items-center gap-1.5"><Layers size={12} className="text-blue-600" /> Jasa Lipat Press</span>
-                                <span className="font-bold">Rp {totalLipatPress.toLocaleString('id-ID')}</span>
+                              <div className="space-y-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                                <div className="flex justify-between items-center text-blue-700">
+                                  <span className="font-semibold flex items-center gap-1.5"><Layers size={12} className="text-blue-600" /> Jasa Lipat Press</span>
+                                  <span className="font-bold">Rp {totalLipatPress.toLocaleString('id-ID')}</span>
+                                </div>
+                                {breakdown.map((item, idx) => (
+                                  <div key={idx} className="text-[11px] text-blue-700">
+                                    {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
+                                  </div>
+                                ))}
                               </div>
                             );
                           }
