@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useOrdersSnapshot, useOrderActions } from '../../hooks/useOrders';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { PrintInvoice } from '../../components/PrintInvoice';
 import { useAuth } from '../../contexts/AuthContext';
@@ -339,8 +339,11 @@ export const KasirDashboard = () => {
                             </td>
                             <td className="px-6 py-4">
                               <div className="scale-90 origin-left mb-1"><StatusBadge status={order.status} /></div>
-                              {isDP && <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded uppercase tracking-wide">Uang Muka</span>}
-                              {isLunas && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded uppercase tracking-wide">Pelunasan</span>}
+                              <div className="scale-90 origin-left">
+                                <PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} />
+                              </div>
+                              {isDP && <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded uppercase tracking-wide mt-1 inline-block">Uang Muka</span>}
+                              {isLunas && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded uppercase tracking-wide mt-1 inline-block">Pelunasan</span>}
                             </td>
                             <td className="px-6 py-4">
                               {isDP && (

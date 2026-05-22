@@ -27,3 +27,17 @@ export const StatusBadge = ({ status, size = 'md' }) => {
 };
 
 export const STATUS_LABELS = STATUS_CONFIG;
+
+export const PaymentStatusBadge = ({ isPaid, size = 'md' }) => {
+  const cfg = isPaid
+    ? { label: 'Lunas', bg: 'bg-[#EAF4EF]', text: 'text-[#347B5A]', dot: 'bg-[#347B5A]' }
+    : { label: 'Belum Lunas', bg: 'bg-red-50', text: 'text-red-700', dot: 'bg-red-500' };
+  const textSize = size === 'sm' ? 'text-[11px]' : 'text-[12px]';
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${textSize} ${cfg.bg} ${cfg.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+      {cfg.label}
+    </span>
+  );
+};

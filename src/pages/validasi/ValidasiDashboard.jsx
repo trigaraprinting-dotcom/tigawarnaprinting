@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOrdersSnapshot, useOrderActions } from '../../hooks/useOrders';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -266,7 +266,12 @@ export const ValidasiDashboard = () => {
                           <p className="font-bold text-[#1A1D1B] text-[13px] max-w-[200px] truncate">{order.product_name}</p>
                           <p className="text-[11px] font-semibold text-[#5a6b82] mt-0.5">{order.quantity} {order.product_unit}</p>
                         </td>
-                        <td className="px-6 py-4"><div className="scale-90 origin-left"><StatusBadge status={order.status} /></div></td>
+                        <td className="px-6 py-4">
+                          <div className="flex flex-col gap-1">
+                            <div className="scale-90 origin-left"><StatusBadge status={order.status} /></div>
+                            <div className="scale-90 origin-left"><PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} /></div>
+                          </div>
+                        </td>
                         <td className="px-6 py-4 font-extrabold text-[#1A1D1B] text-[13px]">{formatRupiah(order.total_price)}</td>
                         <td className="px-6 py-4">
                           <button
@@ -391,18 +396,20 @@ export const ValidasiDashboard = () => {
       <Modal open={!!selectedOrder} onClose={() => setSelectedOrder(null)} title="Tinjau & Validasi Pesanan" size="md">
         {selectedOrder && (
           <div className="space-y-4">
+            {/* Dual status badges */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <StatusBadge status={selectedOrder.status} />
+              <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               {[
                 ['Klien', selectedOrder.customer_name],
                 ['No. HP', selectedOrder.customer_phone || '-'],
-                ['Produk', selectedOrder.product_name],
-                ['Nama File', selectedOrder.file_name || '-'],
-                ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit}`],
-                ['Jasa Desain', selectedOrder.needs_design ? `Ya (${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(selectedOrder.design_price || 0)}) - ${selectedOrder.designer_email}` : 'Tidak'],
                 ['Total Biaya', formatRupiah(selectedOrder.total_price)],
                 ['DP Kasir', selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : '0'],
                 ['Tanggal Masuk', formatDate(selectedOrder.created_at)],
-                ['Status', <StatusBadge status={selectedOrder.status} />],
+                ['Jasa Desain', selectedOrder.needs_design ? `Ya – ${selectedOrder.designer_email}` : 'Tidak'],
               ].map(([label, val]) => (
                 <div key={label} className="bg-slate-50 rounded-xl p-3.5">
                   <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-1">{label}</p>
@@ -410,6 +417,38 @@ export const ValidasiDashboard = () => {
                 </div>
               ))}
             </div>
+
+            {/* Items breakdown */}
+            {selectedOrder.items && selectedOrder.items.length > 0 ? (
+              <div>
+                <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Detail Item</p>
+                <div className="space-y-2">
+                  {selectedOrder.items.map((item, idx) => (
+                    <div key={idx} className="bg-slate-50 rounded-xl p-3.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="font-bold text-sm text-[#1A1D1B]">{item.product_name}</p>
+                        <p className="text-xs font-bold text-[#5a6b82]">{item.quantity} {item.product_unit || 'pcs'}</p>
+                      </div>
+                      {item.file_name && <p className="text-xs text-slate-400 mb-1">File: {item.file_name}</p>}
+                      {(item.width || item.height) && <p className="text-xs text-slate-400 mb-1">Ukuran: {item.width} × {item.height} {item.unit || 'cm'}</p>}
+                      {item.jasa_pasang_kayu && <p className="text-xs font-semibold text-indigo-600">+ Jasa Pasang Kayu: {formatRupiah(item.jasa_pasang_kayu_price)}</p>}
+                      {item.jasa_lipat_press && <p className="text-xs font-semibold text-rose-600">+ Jasa Lipat/Press: {formatRupiah(item.jasa_lipat_press_price)}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-slate-50 rounded-xl p-3.5">
+                  <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-1">Produk</p>
+                  <p className="font-bold text-sm text-[#1A1D1B]">{selectedOrder.product_name}</p>
+                </div>
+                <div className="bg-slate-50 rounded-xl p-3.5">
+                  <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-1">Nama File</p>
+                  <p className="font-bold text-sm text-[#1A1D1B]">{selectedOrder.file_name || '-'}</p>
+                </div>
+              </div>
+            )}
             
             {selectedOrder.notes && (
               <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">

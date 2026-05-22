@@ -5,7 +5,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import {
   Printer, Package, PackageCheck, CheckCircle2,
-  ChevronRight, ArrowRight, Clock, PlusCircle
+  ChevronRight, ArrowRight, Clock, PlusCircle,
+  Hammer, Layers, Ruler
 } from 'lucide-react';
 
 const formatDate = (ts) => {
@@ -287,7 +288,62 @@ export const ProsesProduksi = () => {
                 ))}
               </div>
 
-
+              {/* Jasa Tambahan Meter - tampil di produksi & finishing */}
+              {(() => {
+                const allItems = selectedOrder.items || [];
+                const hasJasa = allItems.some(it => it.jasa_pasang_kayu || it.jasa_lipat_press);
+                if (!hasJasa) return null;
+                return (
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-extrabold text-[#646A66] uppercase tracking-widest">Jasa Tambahan</p>
+                    {allItems.map((it, i) => {
+                      if (!it.jasa_pasang_kayu && !it.jasa_lipat_press) return null;
+                      const pItem = Number(it.panjang) || 0;
+                      const lItem = Number(it.lebar) || 0;
+                      const kel = it.keliling || (pItem > 0 && lItem > 0 ? 2 * (pItem + lItem) : 0);
+                      return (
+                        <div key={i} className="rounded-xl overflow-hidden border border-slate-100">
+                          <div className="bg-slate-50 px-3 py-1.5">
+                            <p className="text-[10px] font-extrabold text-slate-500 truncate">{it.product_name}</p>
+                          </div>
+                          {it.jasa_pasang_kayu && (
+                            <div className="flex items-center justify-between px-3 py-2 bg-amber-50 border-t border-amber-100">
+                              <div className="flex items-center gap-1.5">
+                                <Hammer size={12} className="text-amber-600 shrink-0" />
+                                <span className="text-[11px] font-bold text-amber-800">Pasang Kayu</span>
+                                {kel > 0 && (
+                                  <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-md">
+                                    <Ruler size={9} className="text-amber-500" />{kel} m
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-extrabold text-amber-900">
+                                Rp {Number(it.harga_pasang_kayu || 0).toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                          )}
+                          {it.jasa_lipat_press && (
+                            <div className="flex items-center justify-between px-3 py-2 bg-blue-50 border-t border-blue-100">
+                              <div className="flex items-center gap-1.5">
+                                <Layers size={12} className="text-blue-600 shrink-0" />
+                                <span className="text-[11px] font-bold text-blue-800">Lipat Press</span>
+                                {kel > 0 && (
+                                  <span className="flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded-md">
+                                    <Ruler size={9} className="text-blue-500" />{kel} m
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-extrabold text-blue-900">
+                                Rp {Number(it.harga_lipat_press || 0).toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
 
               {selectedOrder.notes && (
                 <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">

@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useOrdersSnapshot, useOrderActions } from '../../hooks/useOrders';
-import { ORDER_STATUS } from '../../firebase/firestore';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { Search, Filter, ChevronLeft, ChevronRight, Eye, RefreshCw, Inbox } from 'lucide-react';
 import { seedDummyData } from '../../utils/seedDummyData';
@@ -45,6 +44,7 @@ export const PesananPage = () => {
 
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filterPayment, setFilterPayment] = useState('');
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [seeding, setSeeding] = useState(false);
@@ -53,16 +53,32 @@ export const PesananPage = () => {
   // Daftar Pesanan hanya untuk pemantauan. Validasi dilakukan di halaman khusus petugas_validasi.
   const canValidate = role === 'petugas_validasi';
 
+  const PROSES_STATUSES = ['pending', 'validated', 'dp_confirmed', 'designing', 'cetak', 'finishing', 'packing'];
+
   const filtered = useMemo(() => {
     return orders.filter(o => {
       const productText = o.items && o.items.length > 0 ? o.items.map(i => i.product_name).join(' ') : (o.product_name || '');
+      const invoiceText = o.invoice_number || o.invoice || o.invoice_no || o.invoiceId || '';
       const matchSearch = !search ||
         o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-        productText?.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = !filterStatus || o.status === filterStatus;
-      return matchSearch && matchStatus;
+        productText?.toLowerCase().includes(search.toLowerCase()) ||
+        invoiceText?.toString().toLowerCase().includes(search.toLowerCase());
+
+      let matchStatus = true;
+      if (filterStatus === 'proses') matchStatus = PROSES_STATUSES.includes(o.status);
+      else if (filterStatus === 'awaiting_dp') matchStatus = o.status === 'awaiting_dp';
+      else if (filterStatus === 'ready') matchStatus = o.status === 'ready';
+      else if (filterStatus === 'done') matchStatus = o.status === 'done';
+      else if (filterStatus === 'rejected') matchStatus = o.status === 'rejected';
+
+      const sisa = Number(o.total_price || 0) - Number(o.dp_amount || 0);
+      let matchPayment = true;
+      if (filterPayment === 'lunas') matchPayment = sisa <= 0;
+      else if (filterPayment === 'belum') matchPayment = sisa > 0;
+
+      return matchSearch && matchStatus && matchPayment;
     });
-  }, [orders, search, filterStatus]);
+  }, [orders, search, filterStatus, filterPayment]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -100,7 +116,7 @@ export const PesananPage = () => {
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Cari nama klien atau produk..."
+            placeholder="Cari nama klien, produk, atau no. invoice..."
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
             className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-transparent focus:border-[#607d6e] focus:ring-0 outline-none text-sm font-medium text-[#1A1D1B] placeholder-slate-400 transition-all"
@@ -113,10 +129,24 @@ export const PesananPage = () => {
             onChange={e => { setFilterStatus(e.target.value); setPage(1); }}
             className="pl-10 pr-8 py-3 rounded-xl bg-slate-50 border border-transparent focus:border-[#607d6e] focus:ring-0 outline-none text-sm font-bold text-[#1A1D1B] transition-all appearance-none cursor-pointer w-full sm:w-auto"
           >
-            <option value="">Semua Status</option>
-            {Object.entries(ORDER_STATUS).map(([k, v]) => (
-              <option key={k} value={v}>{v.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</option>
-            ))}
+            <option value="">Semua Produksi</option>
+            <option value="awaiting_dp">Belum DP</option>
+            <option value="proses">Dalam Proses</option>
+            <option value="ready">Siap Diambil</option>
+            <option value="done">Selesai</option>
+            <option value="rejected">Ditolak</option>
+          </select>
+        </div>
+        <div className="relative">
+          <Filter size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <select
+            value={filterPayment}
+            onChange={e => { setFilterPayment(e.target.value); setPage(1); }}
+            className="pl-10 pr-8 py-3 rounded-xl bg-slate-50 border border-transparent focus:border-[#607d6e] focus:ring-0 outline-none text-sm font-bold text-[#1A1D1B] transition-all appearance-none cursor-pointer w-full sm:w-auto"
+          >
+            <option value="">Semua Bayar</option>
+            <option value="lunas">Lunas</option>
+            <option value="belum">Belum Lunas</option>
           </select>
         </div>
       </div>
@@ -145,7 +175,8 @@ export const PesananPage = () => {
                   <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Total</th>
                   <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Masuk</th>
                   <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Selesai</th>
-                  <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Status</th>
+                  <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Status Produksi</th>
+                  <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Pembayaran</th>
                   <th className="text-left px-6 py-4 text-xs font-bold text-[#646A66] uppercase tracking-wider">Aksi</th>
                 </tr>
               </thead>
@@ -176,6 +207,7 @@ export const PesananPage = () => {
                     <td className="px-6 py-4 text-[#646A66] font-medium">{formatDate(order.created_at)}</td>
                     <td className="px-6 py-4 text-[#646A66] font-medium">{formatDate(order.paid_at || order.updated_at)}</td>
                     <td className="px-6 py-4"><StatusBadge status={order.status} /></td>
+                    <td className="px-6 py-4"><PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} /></td>
                     <td className="px-6 py-4">
                       <button
                         onClick={() => setSelectedOrder(order)}
@@ -222,21 +254,54 @@ export const PesananPage = () => {
       <Modal open={!!selectedOrder} onClose={() => setSelectedOrder(null)} title="Detail Pesanan" size="md">
         {selectedOrder && (
           <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
+            {/* Status dual badges */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <StatusBadge status={selectedOrder.status} />
+              <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <InfoRow label="No. Invoice" value={getInvoiceNumber(selectedOrder)} />
               <InfoRow label="Klien" value={selectedOrder.customer_name} />
               <InfoRow label="No. HP" value={selectedOrder.customer_phone || '-'} />
-              <InfoRow label="Produk" value={(selectedOrder.items && selectedOrder.items.length > 0) ? selectedOrder.items.map(i => `${i.product_name} x${i.quantity}`).join(', ') : selectedOrder.product_name} />
-              <InfoRow label="Nama File" value={selectedOrder.file_name || '-'} />
-              <InfoRow label="Qty" value={`${(selectedOrder.items && selectedOrder.items.length>0) ? selectedOrder.items.reduce((s,it) => s + Number(it.quantity || 0), 0) : selectedOrder.quantity} ${selectedOrder.product_unit || ''}`} />
-              <InfoRow label="Jasa Desain" value={selectedOrder.needs_design ? `Ya (${formatRupiah(selectedOrder.design_price)}) - ${selectedOrder.designer_email}` : 'Tidak'} />
               <InfoRow label="Total Harga" value={formatRupiah(selectedOrder.total_price)} highlight />
-              {isAdmin && <InfoRow label="Profit" value={selectedOrder.profit ? formatRupiah(selectedOrder.profit) : '-'} />}
               <InfoRow label="DP" value={selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'} />
+              <InfoRow label="Sisa" value={formatRupiah(Math.max(0, Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0)))} />
               <InfoRow label="Tanggal Masuk" value={formatDate(selectedOrder.created_at)} />
               <InfoRow label="Tanggal Selesai" value={formatDate(selectedOrder.paid_at)} />
-              <InfoRow label="Status" value={<StatusBadge status={selectedOrder.status} />} />
+              {isAdmin && <InfoRow label="Profit" value={selectedOrder.profit ? formatRupiah(selectedOrder.profit) : '-'} />}
             </div>
+
+            {/* Items breakdown */}
+            {selectedOrder.items && selectedOrder.items.length > 0 && (
+              <div>
+                <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Detail Item</p>
+                <div className="space-y-2">
+                  {selectedOrder.items.map((item, idx) => (
+                    <div key={idx} className="bg-slate-50 rounded-xl p-3.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="font-bold text-sm text-[#1A1D1B]">{item.product_name}</p>
+                        <p className="text-xs font-bold text-[#607d6e]">{item.quantity} {item.product_unit || 'pcs'}</p>
+                      </div>
+                      {item.file_name && <p className="text-xs text-slate-400 mb-1">File: {item.file_name}</p>}
+                      {(item.width || item.height) && <p className="text-xs text-slate-400 mb-1">Ukuran: {item.width} × {item.height} {item.unit || 'cm'}</p>}
+                      {item.jasa_pasang_kayu && <p className="text-xs font-semibold text-indigo-600">+ Jasa Pasang Kayu: {formatRupiah(item.jasa_pasang_kayu_price)}</p>}
+                      {item.jasa_lipat_press && <p className="text-xs font-semibold text-rose-600">+ Jasa Lipat/Press: {formatRupiah(item.jasa_lipat_press_price)}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Single item fallback */}
+            {(!selectedOrder.items || selectedOrder.items.length === 0) && (
+              <div className="grid grid-cols-2 gap-4">
+                <InfoRow label="Produk" value={selectedOrder.product_name || '-'} />
+                <InfoRow label="Nama File" value={selectedOrder.file_name || '-'} />
+                <InfoRow label="Qty" value={`${selectedOrder.quantity || 0} ${selectedOrder.product_unit || ''}`} />
+                <InfoRow label="Jasa Desain" value={selectedOrder.needs_design ? `Ya (${formatRupiah(selectedOrder.design_price)})` : 'Tidak'} />
+              </div>
+            )}
 
             {isAdmin && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

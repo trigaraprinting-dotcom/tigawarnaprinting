@@ -2,13 +2,13 @@ import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { PrintInvoice } from '../../components/PrintInvoice';
 import { useAuth } from '../../contexts/AuthContext';
 import { doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
-import { Eye, PlusCircle, Search, Filter, ChevronLeft, ChevronRight, LayoutDashboard, Clock, PlayCircle, CheckCircle2, Edit, Printer, Trash2 } from 'lucide-react';
+import { Eye, PlusCircle, Search, Filter, ChevronLeft, ChevronRight, LayoutDashboard, Clock, PlayCircle, CheckCircle2, Edit, Printer, Trash2, Hammer, Layers } from 'lucide-react';
 import clsx from 'clsx';
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -27,6 +27,7 @@ export const CSDashboard = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filterPayment, setFilterPayment] = useState('');
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderToPrint, setOrderToPrint] = useState(null);
@@ -84,11 +85,28 @@ export const CSDashboard = () => {
 
   // Filtered + paginated for table
   const filtered = orders.filter(o => {
+    const productText = o.items && o.items.length > 0 ? o.items.map(i => i.product_name).join(' ') : (o.product_name || '');
     const matchSearch = !search ||
       o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-      o.product_name?.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = !filterStatus || o.status === filterStatus;
-    return matchSearch && matchStatus;
+      productText?.toLowerCase().includes(search.toLowerCase()) ||
+      o.invoice_number?.toLowerCase().includes(search.toLowerCase());
+
+    let matchStatus = true;
+    if (filterStatus === 'proses') {
+      matchStatus = ['pending', 'validated', 'dp_confirmed', 'designing', 'cetak', 'finishing', 'packing'].includes(o.status);
+    } else if (filterStatus) {
+      matchStatus = o.status === filterStatus;
+    }
+
+    let matchPayment = true;
+    const isPaid = Number(o.total_price || 0) - Number(o.dp_amount || 0) <= 0;
+    if (filterPayment === 'lunas') {
+      matchPayment = isPaid;
+    } else if (filterPayment === 'belum_lunas') {
+      matchPayment = !isPaid;
+    }
+
+    return matchSearch && matchStatus && matchPayment;
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -211,7 +229,7 @@ export const CSDashboard = () => {
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-transparent focus:bg-white focus:border-[#607d6e] focus:ring-4 focus:ring-[#607d6e]/10 outline-none text-[13px] font-semibold text-[#1A1D1B] placeholder-slate-400 transition-all"
                 />
               </div>
-              <div className="relative w-full sm:w-[160px]">
+              <div className="relative w-full sm:w-[155px]">
                 <Filter size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <select
                   value={filterStatus}
@@ -219,13 +237,26 @@ export const CSDashboard = () => {
                   className="pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-transparent focus:bg-white focus:border-[#607d6e] focus:ring-4 focus:ring-[#607d6e]/10 outline-none text-[13px] font-bold text-[#1A1D1B] appearance-none cursor-pointer w-full transition-all"
                 >
                   <option value="">Semua Status</option>
-                  <option value="awaiting_dp">Menunggu DP (Kasir)</option>
-                  <option value="pending">Menunggu Validasi</option>
-                  <option value="cetak">Proses Cetak</option>
-                  <option value="finishing">Finishing</option>
-                  <option value="packing">Packing</option>
+                  <option value="awaiting_dp">Belum DP</option>
+                  <option value="proses">Dalam Proses</option>
                   <option value="ready">Siap Diambil</option>
                   <option value="done">Selesai</option>
+                  <option value="rejected">Ditolak</option>
+                </select>
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                  <ChevronRight size={14} className="rotate-90" />
+                </div>
+              </div>
+              <div className="relative w-full sm:w-[155px]">
+                <Filter size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <select
+                  value={filterPayment}
+                  onChange={e => { setFilterPayment(e.target.value); setPage(1); }}
+                  className="pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-transparent focus:bg-white focus:border-[#607d6e] focus:ring-4 focus:ring-[#607d6e]/10 outline-none text-[13px] font-bold text-[#1A1D1B] appearance-none cursor-pointer w-full transition-all"
+                >
+                  <option value="">Semua Bayar</option>
+                  <option value="lunas">Lunas</option>
+                  <option value="belum_lunas">Belum Lunas</option>
                 </select>
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
                   <ChevronRight size={14} className="rotate-90" />
@@ -279,7 +310,12 @@ export const CSDashboard = () => {
                             {order.needs_design ? `Desainer: ${order.designer_email}` : 'Tanpa Jasa Desain'}
                           </p>
                         </td>
-                        <td className="px-6 py-4"><div className="scale-90 origin-left"><StatusBadge status={order.status} /></div></td>
+                        <td className="px-6 py-4">
+                          <div className="flex flex-col gap-1 items-start scale-90 origin-left">
+                            <StatusBadge status={order.status} size="sm" />
+                            <PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} size="sm" />
+                          </div>
+                        </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2 justify-end">
                             {(order.status === 'pending' || order.status === 'awaiting_dp') && (
@@ -425,57 +461,125 @@ export const CSDashboard = () => {
            )}
         </div>
 
-      </div> {/* End KANAN */}
+      </div>
 
       {/* Detail Modal */}
       <Modal open={!!selectedOrder} onClose={() => setSelectedOrder(null)} title="Detail Pesanan" size="md">
         {selectedOrder && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               {[
                 ['Klien', selectedOrder.customer_name],
                 ['No. HP', selectedOrder.customer_phone || '-'],
-                ...(selectedOrder.items && selectedOrder.items.length > 0 ? [
-                  ['Produk', selectedOrder.items.map(i => `${i.product_name} (${i.quantity})`).join(', ')],
-                ] : [
-                  ['Produk', selectedOrder.product_name],
-                  ['Satuan', selectedOrder.product_unit || '-'],
-                  ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit || ''}`],
-                  ...(selectedOrder.panjang && selectedOrder.lebar ? [
-                    ['Ukuran', `${selectedOrder.panjang} × ${selectedOrder.lebar} ${selectedOrder.dimension_unit || ''}`],
-                    ['Luas', `${(selectedOrder.luas || selectedOrder.panjang * selectedOrder.lebar).toFixed(2)} ${selectedOrder.dimension_unit || ''}²`],
-                    ['Keliling', `${selectedOrder.keliling || (2 * (selectedOrder.panjang + selectedOrder.lebar)).toFixed(2)} ${selectedOrder.dimension_unit || ''}`],
-                  ] : []),
-                  ...(selectedOrder.ongkos_potong > 0 ? [
-                    ['Ongkos Potong ✂️', formatRupiah(selectedOrder.ongkos_potong)],
-                  ] : []),
-                ]),
-                ['Nama File', selectedOrder.file_name || '-'],
-                ['Jasa Desain', selectedOrder.needs_design ? `Ya (${formatRupiah(selectedOrder.design_price)}) - ${selectedOrder.designer_email}` : 'Tidak'],
-                ['Total', formatRupiah(selectedOrder.total_price)],
-                ['DP', selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'],
-                ['Tanggal', formatDate(selectedOrder.created_at)],
-                ['Status', <StatusBadge status={selectedOrder.status} />],
+                ['Tanggal Masuk', formatDate(selectedOrder.created_at)],
+                ['Total Biaya', formatRupiah(selectedOrder.total_price)],
+                ['DP Kasir', selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'],
+                ['Sisa Tagihan', formatRupiah(Math.max(0, Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0)))],
+                ['Status Produksi', <StatusBadge status={selectedOrder.status} />],
+                ['Status Pembayaran', <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />],
               ].map(([label, val]) => (
-                <div key={label} className="bg-slate-50 rounded-xl p-3.5">
-                  <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-1">{label}</p>
-                  <p className="font-bold text-sm text-[#1A1D1B]">{val}</p>
+                <div key={label} className="bg-slate-50 rounded-xl p-3">
+                  <p className="text-[10px] font-bold text-[#646A66] uppercase tracking-wider mb-0.5">{label}</p>
+                  <div className="font-bold text-sm text-[#1A1D1B]">{val}</div>
                 </div>
               ))}
             </div>
+
+            {/* List of items */}
+            <div className="space-y-2.5">
+              <p className="text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Daftar Item Pesanan</p>
+              <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                {(selectedOrder.items && selectedOrder.items.length > 0 
+                  ? selectedOrder.items 
+                  : [{
+                      product_name: selectedOrder.product_name,
+                      quantity: selectedOrder.quantity,
+                      harga_satuan: selectedOrder.harga_satuan,
+                      panjang: selectedOrder.panjang,
+                      lebar: selectedOrder.lebar,
+                      keliling: selectedOrder.keliling,
+                      ongkos_potong: selectedOrder.ongkos_potong,
+                      needs_design: selectedOrder.needs_design,
+                      design_price: selectedOrder.design_price,
+                      file_name: selectedOrder.file_name,
+                    }]
+                ).map((it, idx) => {
+                  const pVal = Number(it.panjang) || 0;
+                  const lVal = Number(it.lebar) || 0;
+                  const qVal = Number(it.quantity) || 1;
+                  const hasDimensions = pVal > 0 && lVal > 0;
+                  const luas = hasDimensions ? pVal * lVal : 0;
+                  const keliling = it.keliling || (hasDimensions ? 2 * (pVal + lVal) : 0);
+
+                  return (
+                    <div key={idx} className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2">
+                      <div className="flex justify-between items-start">
+                        <div className="min-w-0 flex-1">
+                          <h4 className="font-extrabold text-[#1A1D1B] text-xs truncate">{it.product_name}</h4>
+                          <p className="text-[10px] text-slate-400 font-semibold mt-0.5">File: <span className="text-slate-600 font-bold">{it.file_name || '-'}</span></p>
+                        </div>
+                        <span className="bg-slate-100 text-[#1A1D1B] font-extrabold px-2 py-0.5 rounded-lg text-[10px] shrink-0 ml-2">
+                          {qVal} Pcs
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-500">
+                        <div>Harga: <span className="text-[#1A1D1B] font-bold">{formatRupiah(it.harga_satuan)}</span></div>
+                        {hasDimensions && (
+                          <div className="col-span-2 text-[10px] text-slate-400 mt-0.5">
+                            Ukuran: {pVal} × {lVal} m (Luas: {luas.toFixed(2)} m² | Kel: {keliling.toFixed(2)} m)
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Additional services details inside the card */}
+                      {(Number(it.ongkos_potong || 0) > 0 || it.needs_design || it.jasa_pasang_kayu || it.jasa_lipat_press) && (
+                        <div className="pt-1.5 border-t border-slate-200/50 space-y-1 text-[10px] font-bold">
+                          {Number(it.ongkos_potong || 0) > 0 && (
+                            <div className="flex justify-between items-center text-slate-500">
+                              <span>✂️ Jasa Cutting</span>
+                              <span className="text-[#1A1D1B]">{formatRupiah(it.ongkos_potong)}</span>
+                            </div>
+                          )}
+                          {it.needs_design && Number(it.design_price || 0) > 0 && (
+                            <div className="flex justify-between items-center text-rose-600">
+                              <span>🎨 Jasa Desain ({it.designer_email || 'Desainer'})</span>
+                              <span>{formatRupiah(it.design_price)}</span>
+                            </div>
+                          )}
+                          {it.jasa_pasang_kayu && (
+                            <div className="flex justify-between items-center text-amber-700">
+                              <span className="flex items-center gap-1"><Hammer size={10} /> Jasa Pasang Kayu</span>
+                              <span>{formatRupiah(it.harga_pasang_kayu)}</span>
+                            </div>
+                          )}
+                          {it.jasa_lipat_press && (
+                            <div className="flex justify-between items-center text-blue-700">
+                              <span className="flex items-center gap-1"><Layers size={10} /> Jasa Lipat Press</span>
+                              <span>{formatRupiah(it.harga_lipat_press)}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {selectedOrder.notes && (
-              <div className="bg-amber-50 border border-amber-100 rounded-xl p-4">
-                <p className="text-xs font-bold text-amber-700 mb-1 uppercase">Catatan</p>
-                <p className="text-sm text-amber-800">{selectedOrder.notes}</p>
+              <div className="bg-amber-50 border border-amber-100 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-amber-700 mb-0.5 uppercase">Catatan</p>
+                <p className="text-xs text-amber-800 font-semibold">{selectedOrder.notes}</p>
               </div>
             )}
             
             <div className="mt-4 pt-4 border-t border-slate-100 flex justify-end gap-2">
                <button 
-                 onClick={() => handlePrint(selectedOrder)}
-                 className="px-5 py-2.5 bg-slate-50 text-slate-600 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors flex items-center gap-2 border border-slate-200"
+                  onClick={() => handlePrint(selectedOrder)}
+                  className="px-5 py-2.5 bg-slate-50 text-slate-600 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors flex items-center gap-2 border border-slate-200"
                >
-                 <Printer size={16} /> Cetak Nota
+                  <Printer size={16} /> Cetak Nota
                </button>
 
                <button onClick={() => setSelectedOrder(null)} className="px-5 py-2.5 bg-slate-100 text-[#1A1D1B] font-bold rounded-xl text-sm hover:bg-slate-200 transition-colors">Tutup</button>

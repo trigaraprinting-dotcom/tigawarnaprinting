@@ -153,6 +153,42 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             return null;
           })()}
 
+          {/* Jasa Pasang Kayu (Aggregated) */}
+          {(() => {
+            const pasangKayuItems = orderToPrint.items?.filter(it => it.jasa_pasang_kayu && Number(it.harga_pasang_kayu) > 0) || [];
+            const totalPasangKayu = pasangKayuItems.reduce((s, it) => s + Number(it.harga_pasang_kayu), 0);
+            if (totalPasangKayu > 0) {
+              return (
+                <React.Fragment>
+                  <div style={{ fontWeight: '700' }}>JASA PASANG KAYU</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                    <span>Jasa Pasang Kayu x{pasangKayuItems.length}</span>
+                    <span>{formatRupiah(totalPasangKayu)}</span>
+                  </div>
+                </React.Fragment>
+              );
+            }
+            return null;
+          })()}
+
+          {/* Jasa Lipat Press (Aggregated) */}
+          {(() => {
+            const lipatPressItems = orderToPrint.items?.filter(it => it.jasa_lipat_press && Number(it.harga_lipat_press) > 0) || [];
+            const totalLipatPress = lipatPressItems.reduce((s, it) => s + Number(it.harga_lipat_press), 0);
+            if (totalLipatPress > 0) {
+              return (
+                <React.Fragment>
+                  <div style={{ fontWeight: '700' }}>JASA LIPAT PRESS</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                    <span>Jasa Lipat Press x{lipatPressItems.length}</span>
+                    <span>{formatRupiah(totalLipatPress)}</span>
+                  </div>
+                </React.Fragment>
+              );
+            }
+            return null;
+          })()}
+
           {/* Legacy order-level ongkos_potong fallback */}
           {(!orderToPrint.items || orderToPrint.items.length === 0) && orderToPrint.ongkos_potong > 0 && (
             <>
