@@ -3,18 +3,21 @@ import React from 'react';
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 
+const COL = { width: '125px', minWidth: '125px', flexShrink: 0, whiteSpace: 'nowrap' };
+const SEP = { width: '8px', flexShrink: 0 };
+
 const Row = ({ label, val }) => (
-  <div style={{ display: 'flex', lineHeight: '1.2', marginBottom: '2px' }}>
-    <span style={{ width: '90px', flexShrink: 0 }}>{label}</span>
-    <span style={{ width: '10px', flexShrink: 0 }}>:</span>
+  <div style={{ display: 'flex', lineHeight: '1.3', marginBottom: '2px' }}>
+    <span style={COL}>{label}</span>
+    <span style={SEP}>:</span>
     <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
 
 const PayRow = ({ label, val, bold }) => (
-  <div style={{ display: 'flex', fontWeight: bold ? '700' : 'normal', marginBottom: '2px' }}>
-    <span style={{ width: '105px', flexShrink: 0 }}>{label}</span>
-    <span style={{ width: '10px', flexShrink: 0 }}>:</span>
+  <div style={{ display: 'flex', fontWeight: bold ? '700' : 'normal', lineHeight: '1.3', marginBottom: '2px' }}>
+    <span style={COL}>{label}</span>
+    <span style={SEP}>:</span>
     <span style={{ flex: 1, wordBreak: 'break-word' }}>{val}</span>
   </div>
 );
@@ -49,10 +52,10 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   };
 
   const S = {
-    wrap:    { fontSize: '11pt', fontFamily: "'Consolas', 'Monaco', 'Lucida Console', monospace", fontWeight: 'normal', lineHeight: '1.2', color: 'black', WebkitFontSmoothing: 'none', paddingRight: '2mm' },
+    wrap:    { fontSize: '8pt', fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif", fontWeight: 'normal', lineHeight: '1.3', color: 'black', WebkitFontSmoothing: 'none', paddingRight: '2mm' },
     center:  { textAlign: 'center' },
-    dash:    { borderBottom: '1px dashed black', margin: '6px 0' },
-    section: { marginBottom: '4px' },
+    dash:    { borderBottom: '1px dashed black', margin: '5px 0' },
+    section: { marginBottom: '3px' },
     tiny:    { fontSize: '10pt', fontWeight: 'normal' },
   };
 
@@ -62,7 +65,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* HEADER */}
         <div style={{ ...S.center, marginBottom: '6px' }}>
-          <div style={{ fontWeight: 'normal', fontSize: '12pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
+          <div style={{ fontWeight: 'bold', fontSize: '10pt', letterSpacing: '0.5px' }}>TIGA WARNA ADV</div>
           <div style={{ ...S.tiny, lineHeight: '1.2', marginTop: '4px' }}>
             Jl. Sultan Agung No. 52, Cokoleo,<br />Kepanjen, Kab. Malang Jawa Timur
           </div>
@@ -71,7 +74,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         <div style={S.dash} />
 
         {/* METADATA */}
-        <div style={S.section}>
+        <div style={{ ...S.section, fontSize: '12pt', marginBottom: '4px' }}>
           <Row label="Tanggal" val={tanggal} />
           <Row label="Jam"     val={jam} />
           <Row label="Customer" val={(orderToPrint.customer_name || '').toUpperCase()} />
@@ -165,7 +168,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
         <div style={S.dash} />
 
         {/* PAYMENT */}
-        <div style={S.section}>
+        <div style={{ ...S.section, fontSize: '12pt' }}>
           <PayRow label="Subtotal" val={formatRupiah(total)} />
           <PayRow label="Total"    val={formatRupiah(total)} bold />
 
@@ -222,7 +225,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             margin: '4px 0',
             textAlign: 'center',
           }}>
-            <div style={{ fontWeight: 'normal', fontSize: '11pt' }}>⚠ STRUK UANG MUKA</div>
+            <div style={{ fontWeight: 'bold', fontSize: '9pt' }}>⚠ STRUK UANG MUKA</div>
             <div style={{ ...S.tiny }}>
               Belum lunas. Sisa: {formatRupiah(sisa)}
             </div>
