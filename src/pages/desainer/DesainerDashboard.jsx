@@ -86,9 +86,11 @@ export const DesainerDashboard = () => {
 
   const handleFinishDesign = async () => {
     if (!selectedOrder) return;
-    await changeStatus(selectedOrder.id, 'cetak', {
+    const nextStatus = selectedOrder.order_type === 'design_only' ? 'ready' : 'cetak';
+    await changeStatus(selectedOrder.id, nextStatus, {
       operator_id: user?.uid || 'unknown_id',
-      operator_email: user?.email || 'unknown_email'
+      operator_email: user?.email || 'unknown_email',
+      design_finished_at: new Date(),
     });
     setSelectedOrder(null);
   };
@@ -176,7 +178,7 @@ export const DesainerDashboard = () => {
                         <td className="px-6 py-4">
                           {order.items && order.items.length > 0 ? (
                             <div className="flex flex-col gap-1.5">
-                              {order.items.filter(it => it.needs_design && it.designer_email === user?.email).map((it, idx) => (
+                              {order.items.filter(it => it.needs_design && it.designer_email?.toLowerCase() === userEmail).map((it, idx) => (
                                 <div key={idx} className="flex items-center gap-2 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 w-fit">
                                   <div className="w-1.5 h-1.5 rounded-full bg-[#e11d48]" />
                                   <span className="font-bold text-[#1A1D1B] text-[12px] truncate max-w-[150px]">{it.product_name}</span>
@@ -273,7 +275,7 @@ export const DesainerDashboard = () => {
               <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Daftar Pekerjaan Desain</p>
               <div className="space-y-2 max-h-[250px] overflow-y-auto custom-scrollbar pr-1">
                 {(selectedOrder.items && selectedOrder.items.length > 0 
-                  ? selectedOrder.items.filter(it => it.needs_design && it.designer_email === user?.email)
+                  ? selectedOrder.items.filter(it => it.needs_design && it.designer_email?.toLowerCase() === userEmail)
                   : [{ product_name: selectedOrder.product_name, quantity: selectedOrder.quantity, product_unit: selectedOrder.product_unit, file_name: selectedOrder.file_name, design_price: selectedOrder.design_price }]
                 ).map((it, idx) => (
                   <div key={idx} className="bg-slate-50 border border-slate-100 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -302,7 +304,7 @@ export const DesainerDashboard = () => {
                 disabled={isUpdating}
                 className="px-6 py-2.5 flex items-center gap-2 bg-[#e11d48] text-white font-bold rounded-xl text-sm hover:bg-[#be123c] transition-colors shadow-lg disabled:opacity-50"
               >
-                {isUpdating ? 'Memproses...' : <><CheckCircle2 size={16} /> Selesai Desain</>}
+                {isUpdating ? 'Memproses...' : <><CheckCircle2 size={16} /> {selectedOrder.order_type === 'design_only' ? 'Selesai & Serahkan' : 'Selesai Desain'}</>}
               </button>
             </div>
           </div>

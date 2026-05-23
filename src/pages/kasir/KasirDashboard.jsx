@@ -29,6 +29,8 @@ const isOrderPaid = (order) =>
 const getRemainingBill = (order) =>
   isOrderPaid(order) ? 0 : getRawRemainingBill(order);
 
+const isDesignOnlyOrder = (order) => order?.order_type === 'design_only';
+
 const PAGE_SIZE = 10;
 
 export const KasirDashboard = () => {
@@ -387,7 +389,7 @@ export const KasirDashboard = () => {
                                 {isLunas && (
                                   <button onClick={() => setSelectedOrderLunas(order)}
                                     className="flex items-center gap-1.5 text-white font-bold text-[11px] bg-indigo-600 px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all shadow-sm">
-                                    <PackageCheck size={14} /> {sisaTagihan <= 0 ? 'Serahkan' : 'Lunaskan'}
+                                    <PackageCheck size={14} /> {sisaTagihan <= 0 ? (isDesignOnlyOrder(order) ? 'Serahkan Desain' : 'Serahkan') : 'Lunaskan'}
                                   </button>
                                 )}
                                 <button onClick={() => handlePrint(order)}
@@ -475,7 +477,7 @@ export const KasirDashboard = () => {
                 {priorityOrders.length === 0 ? (
                    <div className="flex flex-col flex-1 items-center justify-center text-center py-6 opacity-60">
                       <CheckCircle2 size={32} className="text-[#347B5A] mb-3 opacity-50" strokeWidth={1.5} />
-                      <p className="text-[13px] font-bold text-slate-500">Belum ada barang siap diambil.</p>
+                      <p className="text-[13px] font-bold text-slate-500">Belum ada pesanan siap diserahkan.</p>
                    </div>
                 ) : priorityOrders.map(o => (
                     <div key={o.id} className="flex items-center justify-between group gap-2 py-1">
@@ -486,7 +488,7 @@ export const KasirDashboard = () => {
                           </div>
                           <div className="flex flex-col min-w-0">
                              <h4 className="font-bold text-[13px] text-[#1A1D1B] truncate max-w-[120px]">{o.customer_name}</h4>
-                             <p className="text-[10px] font-bold text-indigo-600 truncate tracking-wide">SIAP DIAMBIL</p>
+                             <p className="text-[10px] font-bold text-indigo-600 truncate tracking-wide">{isDesignOnlyOrder(o) ? 'SIAP DISERAHKAN' : 'SIAP DIAMBIL'}</p>
                           </div>
                        </div>
                        <button onClick={() => setSelectedOrderLunas(o)} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-indigo-100 text-indigo-600 bg-indigo-50 text-[10px] font-bold tracking-widest uppercase hover:bg-indigo-600 hover:text-white transition-all">
@@ -657,7 +659,7 @@ export const KasirDashboard = () => {
             <div className="space-y-4">
               <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-center shadow-inner">
                 <p className="text-[11px] font-extrabold text-indigo-700 uppercase tracking-widest mb-2">
-                  {selectedLunasRemaining <= 0 ? "Barang Lunas (Siap Serah)" : "Sisa Tagihan Dilunaskan"}
+                  {selectedLunasRemaining <= 0 ? (isDesignOnlyOrder(selectedOrderLunas) ? "Desain Lunas (Siap Serah)" : "Barang Lunas (Siap Serah)") : "Sisa Tagihan Dilunaskan"}
                 </p>
                 <p className="text-4xl font-black text-indigo-700 tracking-tight">
                   {formatRupiah(selectedLunasRemaining)}
@@ -734,7 +736,7 @@ export const KasirDashboard = () => {
                   className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-600/25 disabled:opacity-50"
                 >
                   <PackageCheck size={16} />
-                  {isUpdating ? 'Memproses...' : (selectedLunasRemaining <= 0 ? 'Serahkan Barang' : 'Lunaskan & Serahkan')}
+                  {isUpdating ? 'Memproses...' : (selectedLunasRemaining <= 0 ? (isDesignOnlyOrder(selectedOrderLunas) ? 'Serahkan Desain' : 'Serahkan Barang') : 'Lunaskan & Serahkan')}
                 </button>
               </div>
             </div>

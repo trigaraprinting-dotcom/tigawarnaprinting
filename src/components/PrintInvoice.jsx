@@ -39,6 +39,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   const sisa     = total - dp;
   const printTotal   = total - Number(orderToPrint.design_price || 0);
   const unitPrice    = Math.round(printTotal / Math.max(1, orderToPrint.quantity || 1));
+  const printableItems = orderToPrint.items?.filter(it => it.item_type !== 'design_service') || [];
 
   const calcItemTotal = (it) => {
     const harga = Number(it.harga_satuan || it.product_sell_price || 0);
@@ -103,8 +104,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* ITEMS */}
         <div style={S.section}>
-          {(orderToPrint.items && orderToPrint.items.length > 0) ? (
-            orderToPrint.items.map((it, idx) => {
+          {printableItems.length > 0 ? (
+            printableItems.map((it, idx) => {
               seqIndex++;
               return (
                 <div key={idx} style={{ marginBottom: '6px' }}>
@@ -118,7 +119,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
                 </div>
               );
             })
-          ) : (
+          ) : (!orderToPrint.items || orderToPrint.items.length === 0) ? (
             (() => {
               seqIndex++;
               return (
@@ -133,7 +134,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
                 </div>
               );
             })()
-          )}
+          ) : null}
 
           {/* Jasa Desain (Aggregated) */}
           {(() => {
@@ -148,10 +149,14 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             if (totalDesign > 0) {
               seqIndex++;
               const unitPriceDesign = Math.round(totalDesign / qty);
+              const designFileName = designItems[0]?.file_name || orderToPrint.file_name;
+              const designLabel = orderToPrint.order_type === 'design_only' && designFileName && designFileName !== '-'
+                ? `${designFileName} | Jasa Desain`
+                : 'Jasa Desain';
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. JASA DESAIN
+                    {seqIndex}. {designLabel}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(unitPriceDesign)} x{qty}</span>
@@ -174,7 +179,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. JASA CUTTING
+                    {seqIndex}. Jasa Cutting
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(unitPriceCutting)} x{qty}</span>
@@ -197,7 +202,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. JASA PASANG KAYU
+                    {seqIndex}. Jasa Pasang Kayu
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(unitPricePasangKayu)} x{qty}</span>
@@ -241,7 +246,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. JASA CUTTING
+                    {seqIndex}. Jasa Cutting
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(cuttingPrice)} x1</span>
@@ -263,7 +268,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. JASA PASANG KAYU
+                    {seqIndex}. Jasa Pasang Kayu
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(totalService)} x1</span>
