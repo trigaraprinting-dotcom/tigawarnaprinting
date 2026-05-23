@@ -17,18 +17,10 @@ import { doc, runTransaction, updateDoc, getDocs } from 'firebase/firestore';
 
 // ─── Helpers ────────────────────────────────────────────────────
 const formatRupiah = (val) => {
-  if (!val || val === 0) return 'Rp 0';
-  const isNegative = val < 0;
-  const absVal = Math.abs(val);
-  const sign = isNegative ? '-Rp\u00A0' : 'Rp\u00A0';
-  if (absVal >= 1_000_000_000) return `${sign}${(absVal / 1_000_000_000).toFixed(1)}M`;
-  if (absVal >= 1_000_000) return `${sign}${(absVal / 1_000_000).toFixed(1)}jt`;
-  if (absVal >= 1_000) return `${sign}${(absVal / 1_000).toFixed(0)}rb`;
-  return `${sign}${absVal}`;
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
 };
 
-const formatRupiahFull = (val) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
+const formatRupiahFull = formatRupiah;
 
 const formatDate = (ts) => {
   if (!ts) return '-';
@@ -116,6 +108,7 @@ export const AdminDashboard = () => {
   const [logs, setLogs] = useState([]);
   const [pengeluaranData, setPengeluaranData] = useState([]);
   const [showHppModal, setShowHppModal] = useState(false);
+  const [todayIncome, setTodayIncome] = useState({ dpAmount: 0, paidAmount: 0, totalAmount: 0, transactionCount: 0, transactions: [] });
 
   const applyPreset = (value) => {
     const today = new Date();
@@ -159,6 +152,180 @@ export const AdminDashboard = () => {
     });
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (orders.length > 0) {
+      const parseTimestamp = (ts) => {
+        if (!ts) return null;
+        if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+        if (typeof ts.toDate === 'function') return ts.toDate();
+        return new Date(ts);
+      };
+
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+
+      let totalDPMasukHariIni = 0;
+      let totalPelunasanMasukHariIni = 0;
+      const transactionsList = [];
+
+      orders.forEach(o => {
+        const dpConfirmed = parseTimestamp(o.dp_confirmed_at);
+        const paid = parseTimestamp(o.paid_at);
+        const dpAmount = Number(o.dp_amount || 0);
+        const totalPrice = Number(o.total_price || 0);
+        const remaining = Math.max(0, totalPrice - dpAmount);
+
+        // Cek jika DP dikonfirmasi hari ini
+        if (dpConfirmed && dpConfirmed >= startOfDay && dpConfirmed <= endOfDay && dpAmount > 0) {
+          totalDPMasukHariIni += dpAmount;
+          transactionsList.push({
+            invoice: o.invoice_number || "-",
+            customer: o.customer_name || "-",
+            product: o.product_name || "-",
+            type: "DP (Uang Muka)",
+            amount: dpAmount,
+            date: dpConfirmed.toLocaleDateString('id-ID'),
+            time: dpConfirmed.toLocaleTimeString('id-ID'),
+            status: o.status,
+            orderId: o.id
+          });
+        }
+
+        // Cek jika pelunasan dilakukan hari ini
+        if (paid && paid >= startOfDay && paid <= endOfDay) {
+          const paidAmt = dpAmount > 0 ? remaining : totalPrice;
+          totalPelunasanMasukHariIni += paidAmt;
+          transactionsList.push({
+            invoice: o.invoice_number || "-",
+            customer: o.customer_name || "-",
+            product: o.product_name || "-",
+            type: "Pelunasan / Lunas Penuh",
+            amount: paidAmt,
+            date: paid.toLocaleDateString('id-ID'),
+            time: paid.toLocaleTimeString('id-ID'),
+            status: o.status,
+            orderId: o.id
+          });
+        }
+      });
+
+      setTodayIncome({
+        dpAmount: totalDPMasukHariIni,
+        paidAmount: totalPelunasanMasukHariIni,
+        totalAmount: totalDPMasukHariIni + totalPelunasanMasukHariIni,
+        transactionCount: transactionsList.length,
+        transactions: transactionsList
+      });
+    }
+  }, [orders]);
+
+  useEffect(() => {
+    if (orders.length > 0) {
+      const parseTimestamp = (ts) => {
+        if (!ts) return null;
+        if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+        if (typeof ts.toDate === 'function') return ts.toDate();
+        return new Date(ts);
+      };
+
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+
+      // --- KELOMPOK 1: PESANAN YANG BARU DIBUAT HARI INI ---
+      const todayCreatedOrders = orders.filter(o => {
+        const created = parseTimestamp(o.created_at);
+        return created && created >= startOfDay && created <= endOfDay;
+      });
+
+      // --- KELOMPOK 2: SEMUA ALIRAN UANG MASUK (DP ATAU PELUNASAN) HARI INI ---
+      const cashFlowItems = [];
+      let totalDPMasukHariIni = 0;
+      let totalPelunasanMasukHariIni = 0;
+
+      orders.forEach(o => {
+        const dpConfirmed = parseTimestamp(o.dp_confirmed_at);
+        const paid = parseTimestamp(o.paid_at);
+        const dpAmount = Number(o.dp_amount || 0);
+        const totalPrice = Number(o.total_price || 0);
+        const remaining = Math.max(0, totalPrice - dpAmount);
+
+        // Cek jika DP dikonfirmasi hari ini
+        if (dpConfirmed && dpConfirmed >= startOfDay && dpConfirmed <= endOfDay && dpAmount > 0) {
+          totalDPMasukHariIni += dpAmount;
+          cashFlowItems.push({
+            "Invoice": o.invoice_number || "-",
+            "Pelanggan": o.customer_name || "-",
+            "Produk": o.product_name || "-",
+            "Jenis Pembayaran": "DP (Uang Muka)",
+            "Nominal Masuk": dpAmount,
+            "Tanggal Order Dibuat": o.created_at ? parseTimestamp(o.created_at).toLocaleDateString('id-ID') : "-",
+            "Waktu Bayar": dpConfirmed.toLocaleTimeString('id-ID'),
+            "Status Terkini": o.status
+          });
+        }
+
+        // Cek jika pelunasan dilakukan hari ini
+        if (paid && paid >= startOfDay && paid <= endOfDay) {
+          const paidAmt = dpAmount > 0 ? remaining : totalPrice;
+          totalPelunasanMasukHariIni += paidAmt;
+          cashFlowItems.push({
+            "Invoice": o.invoice_number || "-",
+            "Pelanggan": o.customer_name || "-",
+            "Produk": o.product_name || "-",
+            "Jenis Pembayaran": "Pelunasan / Lunas Penuh",
+            "Nominal Masuk": paidAmt,
+            "Tanggal Order Dibuat": o.created_at ? parseTimestamp(o.created_at).toLocaleDateString('id-ID') : "-",
+            "Waktu Bayar": paid.toLocaleTimeString('id-ID'),
+            "Status Terkini": o.status
+          });
+        }
+      });
+
+      console.group("🔍 [DEBUG] Analisis Omzet & Transaksi Hari Ini");
+      
+      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+      console.log(`Tanggal Hari Ini: ${todayStr}`);
+
+      // Log Kelompok 1: Pesanan Baru Dibuat
+      console.log(`==================================================`);
+      console.log(`📌 KELOMPOK 1: PESANAN YANG BARU DIBUAT HARI INI (${todayCreatedOrders.length} Pesanan)`);
+      const createdSummary = todayCreatedOrders.map(o => ({
+        "Invoice": o.invoice_number || "-",
+        "Pelanggan": o.customer_name || "-",
+        "Produk": o.product_name || "-",
+        "Total Harga": o.total_price || 0,
+        "Status": o.status
+      }));
+      if (createdSummary.length > 0) {
+        console.table(createdSummary);
+        let sumTotalHarga = todayCreatedOrders.reduce((acc, o) => acc + Number(o.total_price || 0), 0);
+        console.log(`💰 Total Nilai Pesanan Baru Dibuat Hari Ini: Rp ${sumTotalHarga.toLocaleString('id-ID')}`);
+      } else {
+        console.log("Tidak ada pesanan baru yang dibuat hari ini.");
+      }
+
+      // Log Kelompok 2: Arus Uang Masuk (Sesuai Dashboard)
+      console.log(`==================================================`);
+      console.log(`📌 KELOMPOK 2: ARUS UANG MASUK (OMZET KAS) HARI INI (Total: Rp ${(totalDPMasukHariIni + totalPelunasanMasukHariIni).toLocaleString('id-ID')})`);
+      console.log(`(Ini adalah data asli yang menyusun angka Rp 579.960 di Dashboard UI Anda)`);
+      
+      if (cashFlowItems.length > 0) {
+        console.table(cashFlowItems);
+        console.log(`💵 Uang DP Masuk Hari Ini: Rp ${totalDPMasukHariIni.toLocaleString('id-ID')}`);
+        console.log(`💵 Uang Pelunasan Masuk Hari Ini: Rp ${totalPelunasanMasukHariIni.toLocaleString('id-ID')}`);
+        console.log(`🔥 Total Omzet Kas Hari Ini (DP + Pelunasan): Rp ${(totalDPMasukHariIni + totalPelunasanMasukHariIni).toLocaleString('id-ID')}`);
+      } else {
+        console.log("Belum ada aliran kas masuk (pembayaran DP/Pelunasan) hari ini.");
+      }
+
+      console.groupEnd();
+    }
+  }, [orders]);
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -457,49 +624,46 @@ export const AdminDashboard = () => {
       const dpAmount = Number(o.dp_amount || 0);
       const remaining = Math.max(0, totalPrice - dpAmount);
 
-      const isValidated = o.validated_at || ['cetak', 'designing', 'finishing', 'packing', 'ready', 'done'].includes(o.status);
+      let paidAmount = 0;
 
-      if (isValidated) {
-        let paidAmount = 0;
-
-        if (o.dp_confirmed_at && dpAmount > 0) {
-          paidAmount += dpAmount;
-          addEvent(o.dp_confirmed_at, dpAmount, orderProfit, totalPrice);
-          
-          const pType = o.dp_payment_type || 'TRF';
-          if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
-          if (inRange(parseTimestamp(o.dp_confirmed_at))) {
-             paymentTypesMap[pType].total += dpAmount;
-             paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: dpAmount, isDP: true, date: o.dp_confirmed_at });
-          }
-        }
+      if (o.dp_confirmed_at && dpAmount > 0) {
+        paidAmount += dpAmount;
+        addEvent(o.dp_confirmed_at, dpAmount, orderProfit, totalPrice);
         
-        if (o.paid_at) {
-          const paidAmt = dpAmount > 0 ? remaining : totalPrice;
-          paidAmount += paidAmt;
-          addEvent(o.paid_at, paidAmt, orderProfit, totalPrice);
-
-          const pType = o.final_payment_type || 'TRF';
-          if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
-          if (inRange(parseTimestamp(o.paid_at))) {
-             paymentTypesMap[pType].total += paidAmt;
-             paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: paidAmt, isDP: false, date: o.paid_at });
-          }
+        const pType = o.dp_payment_type || 'TRF';
+        if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
+        if (inRange(parseTimestamp(o.dp_confirmed_at))) {
+           paymentTypesMap[pType].total += dpAmount;
+           paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: dpAmount, isDP: true, date: o.dp_confirmed_at });
         }
+      }
+      
+      if (o.paid_at) {
+        const paidAmt = dpAmount > 0 ? remaining : totalPrice;
+        paidAmount += paidAmt;
+        addEvent(o.paid_at, paidAmt, orderProfit, totalPrice);
 
-        const piutang = totalPrice - paidAmount;
-        if (piutang > 0 && o.status !== 'rejected') {
-           totalPiutang += piutang;
-           piutangList.push({
-              id: o.id,
-              customer_name: o.customer_name,
-              product_name: o.product_name,
-              status: o.status,
-              total_price: totalPrice,
-              piutang: piutang,
-              created_at: o.created_at
-           });
+        const pType = o.final_payment_type || 'TRF';
+        if (!paymentTypesMap[pType]) paymentTypesMap[pType] = { type: pType, total: 0, orders: [] };
+        if (inRange(parseTimestamp(o.paid_at))) {
+           paymentTypesMap[pType].total += paidAmt;
+           paymentTypesMap[pType].orders.push({ id: o.id, customer: o.customer_name, amount: paidAmt, isDP: false, date: o.paid_at });
         }
+      }
+
+      const hasStarted = o.dp_confirmed_at || !['awaiting_dp', 'pending', 'rejected'].includes(o.status);
+      const piutang = totalPrice - paidAmount;
+      if (piutang > 0 && o.status !== 'rejected' && hasStarted) {
+         totalPiutang += piutang;
+         piutangList.push({
+            id: o.id,
+            customer_name: o.customer_name,
+            product_name: o.product_name,
+            status: o.status,
+            total_price: totalPrice,
+            piutang: piutang,
+            created_at: o.created_at
+         });
       }
     });
 
@@ -668,7 +832,7 @@ export const AdminDashboard = () => {
 
           {/* Stat Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <StatCard
+            {/* <StatCard
               label="Total Omzet"
               value={stats.omzetLabel}
               sub={stats.growth !== null
@@ -678,7 +842,7 @@ export const AdminDashboard = () => {
               positive={stats.growth === null || stats.growth >= 0}
               accentColor="bg-[#607d6e]"
               bar={[40, 65, 45, 80, 55, 70, 90]}
-            />
+            /> */}
             <StatCard
               label="Total Piutang"
               value={stats.piutangLabel}
@@ -715,6 +879,15 @@ export const AdminDashboard = () => {
               accentColor="bg-[#8dafa0]"
               bar={[50, 30, 60, 40, 70, 45, 55]}
             />
+            <StatCard
+              label="Uang Masuk Hari Ini"
+              value={formatRupiah(todayIncome.totalAmount)}
+              sub={`${todayIncome.transactionCount} transaksi`}
+              icon={<CreditCard size={18} />}
+              positive={todayIncome.totalAmount > 0}
+              accentColor="bg-emerald-600"
+              bar={[45, 75, 35, 85, 55, 65, 90]}
+            />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -743,7 +916,7 @@ export const AdminDashboard = () => {
               </div>
 
               <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={stats.chartData} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+                <AreaChart data={stats.chartData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOmzet" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#607d6e" stopOpacity={0.25} />
@@ -753,7 +926,8 @@ export const AdminDashboard = () => {
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#94a3b8', fontWeight: 600 }} tickLine={false} axisLine={false} />
                   <YAxis
-                    tickFormatter={v => v >= 1_000_000 ? `${(v / 1_000_000).toFixed(0)}jt` : `${(v / 1_000).toFixed(0)}rb`}
+                    width={86}
+                    tickFormatter={formatRupiahFull}
                     tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 600 }} axisLine={false} tickLine={false}
                   />
                   <Tooltip content={<CustomTooltip />} />
@@ -788,7 +962,7 @@ export const AdminDashboard = () => {
               </div>
 
               <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={stats.chartData} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+                <AreaChart data={stats.chartData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradProfit" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#347B5A" stopOpacity={0.25} />
@@ -798,7 +972,8 @@ export const AdminDashboard = () => {
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#94a3b8', fontWeight: 600 }} tickLine={false} axisLine={false} />
                   <YAxis
-                    tickFormatter={v => v >= 1_000_000 ? `${(v / 1_000_000).toFixed(0)}jt` : `${(v / 1_000).toFixed(0)}rb`}
+                    width={86}
+                    tickFormatter={formatRupiahFull}
                     tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 600 }} axisLine={false} tickLine={false}
                   />
                   <Tooltip content={<CustomTooltip />} />
@@ -809,57 +984,84 @@ export const AdminDashboard = () => {
             </div>
           </div>
 
-          {/* Category Breakdown (Full Width Grid) */}
+          {/* Today's Transactions Detail Table */}
           <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-6 mb-6">
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-9 h-9 rounded-xl bg-[#C29656]/10 flex items-center justify-center">
-                <Tag size={18} className="text-[#C29656]" />
+              <div className="w-9 h-9 rounded-xl bg-emerald-600/10 flex items-center justify-center">
+                <CreditCard size={18} className="text-emerald-600" />
               </div>
               <div>
-                <h3 className="text-base font-extrabold text-[#1A1D1B]">Kategori Terbanyak</h3>
-                <p className="text-xs font-medium text-[#646A66]">Distribusi pesanan per kategori</p>
+                <h3 className="text-base font-extrabold text-[#1A1D1B]">Detail Uang Masuk Hari Ini</h3>
+                <p className="text-xs font-medium text-[#646A66]">Semua transaksi pembayaran hari ini</p>
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg">
+                  {todayIncome.transactionCount} transaksi
+                </span>
               </div>
             </div>
 
-            {categoryStats.length === 0 ? (
-              <p className="text-sm text-[#646A66] font-medium text-center py-8">Belum ada data</p>
+            {todayIncome.transactions.length === 0 ? (
+              <div className="py-12 text-center">
+                <CreditCard size={32} className="text-[#94a3b8] mx-auto mb-3 opacity-50" />
+                <p className="text-sm text-[#646A66] font-medium">Belum ada transaksi pembayaran hari ini</p>
+              </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                {categoryStats.map((cat, i) => {
-                  const maxCount = categoryStats[0]?.count || 1;
-                  const pct = Math.round(cat.count / maxCount * 100);
-                  return (
-                    <div key={cat.name} className="flex flex-col gap-3 p-5 rounded-3xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors">
-                      <div className="flex items-start justify-between gap-4">
-                        <div
-                          className="w-12 h-12 rounded-2xl shrink-0 flex items-center justify-center"
-                          style={{ backgroundColor: `${CATEGORY_COLORS[i % CATEGORY_COLORS.length]}15` }}
-                        >
-                          <Layers size={20} style={{ color: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }} />
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[18px] font-black text-[#1A1D1B] leading-none">{cat.count}</span>
-                          <p className="text-[11px] font-bold text-[#94a3b8] mt-1">Pesanan</p>
-                        </div>
-                      </div>
-                      
-                      <div className="mt-1">
-                        <h4 className="text-[14px] font-bold text-[#1A1D1B] capitalize mb-3 leading-snug">{cat.name}</h4>
-                        <div className="w-full h-2 bg-slate-200/60 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-700"
-                            style={{ width: `${pct}%`, backgroundColor: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 sticky top-0 z-10">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Invoice</th>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Pelanggan</th>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Produk</th>
+                      <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Jenis Pembayaran</th>
+                      <th className="text-center px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Tanggal</th>
+                      <th className="text-center px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Waktu Bayar</th>
+                      <th className="text-right px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Nominal</th>
+                      <th className="text-center px-4 py-3 text-[10px] font-extrabold text-[#94a3b8] uppercase tracking-wider">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {todayIncome.transactions.map((txn, idx) => {
+                      const isDP = txn.type === "DP (Uang Muka)";
+                      return (
+                        <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="px-4 py-3 font-extrabold text-[#1A1D1B] text-[12px]">{txn.invoice}</td>
+                          <td className="px-4 py-3 text-[#646A66] text-[12px] font-medium truncate max-w-[120px]">{txn.customer}</td>
+                          <td className="px-4 py-3 text-[#646A66] text-[12px] truncate max-w-[150px]">{txn.product}</td>
+                          <td className="px-4 py-3">
+                            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${
+                              isDP
+                                ? 'bg-blue-50 text-blue-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                            }`}>
+                              {txn.type}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-[#646A66] text-[12px] text-center">{txn.date}</td>
+                          <td className="px-4 py-3 text-[#646A66] text-[12px] text-center font-mono">{txn.time}</td>
+                          <td className="px-4 py-3 text-right font-extrabold text-[#1A1D1B] text-[12px]">{formatRupiah(txn.amount)}</td>
+                          <td className="px-4 py-3 text-center">
+                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${STATUS_COLOR[txn.status] || 'bg-slate-100 text-slate-600'}`}>
+                              {STATUS_LABEL[txn.status] || txn.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    <tr className="bg-emerald-50/50 font-extrabold">
+                      <td colSpan="6" className="px-4 py-3 text-right text-[#1A1D1B]">Total Uang Masuk Hari Ini:</td>
+                      <td className="px-4 py-3 text-right text-emerald-600">{formatRupiah(todayIncome.totalAmount)}</td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
 
-
+          {/* Category Breakdown (Full Width Grid) */}
+          
 
           {/* Piutang Table */}
           <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-6 mb-6">
@@ -1011,6 +1213,39 @@ export const AdminDashboard = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Category Breakdown (Table Style) */}
+          <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-extrabold text-[#1A1D1B]">Kategori Terbanyak</h3>
+              <Tag size={16} className="text-[#C29656]" />
+            </div>
+            <div className="flex flex-col gap-3">
+              {categoryStats.length === 0 ? (
+                <p className="text-xs text-[#646A66] text-center py-4">Belum ada data</p>
+              ) : categoryStats.map((cat, i) => {
+                const maxCount = categoryStats[0]?.count || 1;
+                const pct = Math.round(cat.count / maxCount * 100);
+                const color = CATEGORY_COLORS[i % CATEGORY_COLORS.length];
+                return (
+                  <div key={cat.name} className="flex flex-col gap-2 border-b border-slate-50 pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                        <span className="text-[13px] font-bold text-[#1A1D1B] truncate">{cat.name}</span>
+                      </div>
+                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-lg whitespace-nowrap ml-2" style={{ color: color, backgroundColor: `${color}18` }}>
+                        {cat.count}x
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, backgroundColor: color }} />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

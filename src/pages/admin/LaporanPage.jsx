@@ -23,12 +23,33 @@ const formatDate = (ts) => {
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
+const formatInputDate = (date) => {
+  const d = new Date(date);
+  const y = d.getFullYear();
+  const m = `${d.getMonth() + 1}`.padStart(2, '0');
+  const day = `${d.getDate()}`.padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const parseTimestamp = (ts) => {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  return new Date(ts);
+};
+
 export const LaporanPage = () => {
   const { orders, loading } = useOrdersSnapshot({});
   const tableRef = useRef();
 
   const [logs, setLogs] = useState([]);
   const [activeTab, setActiveTab] = useState('ikhtisar'); // ikhtisar, performa, transaksi
+  const [filterStart, setFilterStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return formatInputDate(d);
+  });
+  const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
 
   useEffect(() => {
     const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(500));
@@ -62,16 +83,28 @@ export const LaporanPage = () => {
   }, [logs]);
 
   const stats = useMemo(() => {
+    // Filter orders by date range
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
+    const filteredOrders = orders.filter(o => {
+      const created = parseTimestamp(o.created_at);
+      if (!created) return false;
+      if (startDate && created < startDate) return false;
+      if (endDate && created > endDate) return false;
+      return true;
+    });
+
     // Monthly omzet
     const monthlyMap = {};
     const clientMap = {};
     const statusMap = {};
     let totalOmzet = 0;
-    let totalPesanan = orders.length;
+    let totalPesanan = filteredOrders.length;
     let selesai = 0;
     let totalQuantity = 0;
 
-    orders.forEach(o => {
+    filteredOrders.forEach(o => {
       totalOmzet += Number(o.total_price || 0);
       totalQuantity += Number(o.quantity || 0);
       if (o.status === 'done') selesai++;
@@ -103,11 +136,23 @@ export const LaporanPage = () => {
     const averageOrderValue = totalPesanan > 0 ? (totalOmzet / totalPesanan) : 0;
 
     return { monthlyData, topClients, statusData, totalOmzet, totalPesanan, selesai, averageOrderValue, totalQuantity };
-  }, [orders]);
+  }, [orders, filterStart, filterEnd]);
 
   const commissionStats = useMemo(() => {
+    // Filter orders by date range
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
+    const filteredOrders = orders.filter(o => {
+      const created = parseTimestamp(o.created_at);
+      if (!created) return false;
+      if (startDate && created < startDate) return false;
+      if (endDate && created > endDate) return false;
+      return true;
+    });
+
     const comMap = {};
-    orders.forEach(o => {
+    filteredOrders.forEach(o => {
       if (o.operator_email) {
         const email = o.operator_email;
         if (!comMap[email]) {
@@ -139,7 +184,7 @@ export const LaporanPage = () => {
       }
     });
     return Object.values(comMap).sort((a,b) => b.generated_print_fee - a.generated_print_fee);
-  }, [orders]);
+  }, [orders, filterStart, filterEnd]);
 
   const exportPDF = () => {
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
