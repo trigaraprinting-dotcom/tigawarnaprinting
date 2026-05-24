@@ -845,7 +845,7 @@ export const AdminDashboard = () => {
         <div className="flex-1 flex flex-col gap-6 min-w-0">
 
           {/* Stat Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {/* <StatCard
               label="Total Omzet"
               value={stats.omzetLabel}
@@ -884,7 +884,7 @@ export const AdminDashboard = () => {
               accentColor="bg-[#C29656]"
               bar={[20, 35, 25, 45, 30, 50, 40]}
             />
-            <StatCard
+            {/* <StatCard
               label="Produksi Aktif"
               value={stats.activeProduction}
               sub="Cetak + Finishing + Packing"
@@ -892,7 +892,7 @@ export const AdminDashboard = () => {
               positive={true}
               accentColor="bg-[#8dafa0]"
               bar={[50, 30, 60, 40, 70, 45, 55]}
-            />
+            /> */}
             <StatCard
               label="Uang Masuk Hari Ini"
               value={formatRupiah(todayIncome.totalAmount)}
