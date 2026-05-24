@@ -377,9 +377,11 @@ export const LaporanPage = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 xl:justify-end border-t xl:border-t-0 border-slate-100 pt-3 xl:pt-0">
+           
+            <div className="flex items-center gap-2 shrink-0">
             <div className="flex items-center gap-2 flex-1 xl:flex-none min-w-0">
               <label className="flex items-center gap-2 text-xs text-[#646A66] font-semibold shrink-0">
-                <span className="hidden sm:inline">Dari</span>
+                <div className="hidden sm:inline">Dari</div>
                 <input
                   type="date"
                   value={filterStart}
@@ -398,7 +400,6 @@ export const LaporanPage = () => {
                 />
               </label>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => window.print()}
                 className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 text-[#646A66] text-sm font-bold px-3 sm:px-4 py-2 rounded-xl hover:bg-slate-100 transition-all"
