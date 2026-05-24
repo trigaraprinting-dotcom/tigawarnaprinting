@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   collection, getDocs, doc, setDoc, updateDoc, query, orderBy, onSnapshot, deleteDoc, addDoc, serverTimestamp
 } from 'firebase/firestore';
@@ -30,6 +30,13 @@ const formatInputDate = (date) => {
   return `${y}-${m}-${day}`;
 };
 
+const parseTimestamp = (ts) => {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  return new Date(ts);
+};
+
 export const PengeluaranPage = () => {
   const { role } = useAuth();
   const [pengeluaran, setPengeluaran] = useState([]);
@@ -37,6 +44,8 @@ export const PengeluaranPage = () => {
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [viewItem, setViewItem] = useState(null);
+  const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
+  const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
   
   const [form, setForm] = useState({ 
     penerima: '', 
@@ -196,26 +205,63 @@ export const PengeluaranPage = () => {
     setDeleteItem(null);
   };
 
-  const totalPengeluaran = pengeluaran.reduce((acc, curr) => acc + (Number(curr.jumlah) || 0), 0);
+  const filteredPengeluaran = useMemo(() => {
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
+    return pengeluaran.filter(p => {
+      const pDate = parseTimestamp(p.tanggal);
+      if (!pDate) return false;
+      if (startDate && pDate < startDate) return false;
+      if (endDate && pDate > endDate) return false;
+      return true;
+    });
+  }, [pengeluaran, filterStart, filterEnd]);
+
+  const totalPengeluaran = filteredPengeluaran.reduce((acc, curr) => acc + (Number(curr.jumlah) || 0), 0);
 
   return (
     <div className="w-full max-w-[1400px] mb-10 pb-2 md:pb-0 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-[#1A1D1B]">Pengeluaran Operasional</h2>
-          <p className="text-[#646A66] font-medium mt-1">Catat dan pantau rincian pengeluaran per transaksi</p>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-[#1A1D1B]">Pengeluaran Operasional</h2>
+            <p className="text-[#646A66] font-medium mt-1">Catat dan pantau rincian pengeluaran per transaksi</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {msg && <span className="text-sm font-semibold text-[#347B5A] bg-[#EAF4EF] px-3 py-2 rounded-xl">{msg}</span>}
+            {canManage && (
+              <button
+                onClick={openAdd}
+                className="flex items-center gap-2 bg-[#e05a5a] text-white font-bold px-5 py-3 rounded-xl shadow-lg shadow-[#e05a5a]/20 hover:bg-[#c94949] transition-all"
+              >
+                <Plus size={18} /> Tambah Pengeluaran
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-3">
-          {msg && <span className="text-sm font-semibold text-[#347B5A] bg-[#EAF4EF] px-3 py-2 rounded-xl">{msg}</span>}
-          {canManage && (
-            <button
-              onClick={openAdd}
-              className="flex items-center gap-2 bg-[#e05a5a] text-white font-bold px-5 py-3 rounded-xl shadow-lg shadow-[#e05a5a]/20 hover:bg-[#c94949] transition-all"
-            >
-              <Plus size={18} /> Tambah Pengeluaran
-            </button>
-          )}
+        
+        {/* Date Filter */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Dari
+            <input
+              type="date"
+              value={filterStart}
+              onChange={(e) => setFilterStart(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Sampai
+            <input
+              type="date"
+              value={filterEnd}
+              onChange={(e) => setFilterEnd(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
         </div>
       </div>
 
@@ -266,7 +312,7 @@ export const PengeluaranPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {pengeluaran.map((item) => (
+                {filteredPengeluaran.map((item) => (
                   <tr key={item.id} className="border-b border-slate-50/80 hover:bg-slate-50/60 transition-colors group">
                     <td className="px-6 py-4 align-top pt-5">
                       <div className="flex items-center gap-2 text-[#646A66] font-medium text-[13px]">

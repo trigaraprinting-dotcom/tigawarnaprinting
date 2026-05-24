@@ -46,6 +46,76 @@ const formatInputDate = (date) => {
   return `${y}-${m}-${day}`;
 };
 
+const parseTimestamp = (ts) => {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  return new Date(ts);
+};
+
+const computeDayIncome = (orders, dateStr) => {
+  const startOfDay = new Date(`${dateStr}T00:00:00`);
+  const endOfDay = new Date(`${dateStr}T23:59:59.999`);
+
+  let dpAmount = 0;
+  let paidAmount = 0;
+  const transactions = [];
+
+  orders.forEach(o => {
+    const dpConfirmed = parseTimestamp(o.dp_confirmed_at);
+    const paid = parseTimestamp(o.paid_at);
+    const dpAmt = Number(o.dp_amount || 0);
+    const totalPrice = Number(o.total_price || 0);
+    const remaining = Math.max(0, totalPrice - dpAmt);
+
+    if (dpConfirmed && dpConfirmed >= startOfDay && dpConfirmed <= endOfDay && dpAmt > 0) {
+      dpAmount += dpAmt;
+      transactions.push({
+        invoice: o.invoice_number || '-',
+        customer: o.customer_name || '-',
+        product: o.product_name || '-',
+        type: 'DP (Uang Muka)',
+        amount: dpAmt,
+        date: dpConfirmed.toLocaleDateString('id-ID'),
+        time: dpConfirmed.toLocaleTimeString('id-ID'),
+        status: o.status,
+        orderId: o.id,
+      });
+    }
+
+    if (paid && paid >= startOfDay && paid <= endOfDay) {
+      const paidAmt = dpAmt > 0 ? remaining : totalPrice;
+      paidAmount += paidAmt;
+      transactions.push({
+        invoice: o.invoice_number || '-',
+        customer: o.customer_name || '-',
+        product: o.product_name || '-',
+        type: 'Pelunasan / Lunas Penuh',
+        amount: paidAmt,
+        date: paid.toLocaleDateString('id-ID'),
+        time: paid.toLocaleTimeString('id-ID'),
+        status: o.status,
+        orderId: o.id,
+      });
+    }
+  });
+
+  return {
+    dpAmount,
+    paidAmount,
+    totalAmount: dpAmount + paidAmount,
+    transactionCount: transactions.length,
+    transactions,
+  };
+};
+
+const formatDayLabel = (dateStr) => {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+const isToday = (dateStr) => dateStr === formatInputDate(new Date());
+
 const STATUS_LABEL = {
   awaiting_dp: 'Menunggu DP', pending: 'Menunggu', validated: 'Tervalidasi',
   rejected: 'Ditolak', dp_confirmed: 'DP Dikonfirmasi', cetak: 'Cetak',
@@ -108,7 +178,7 @@ export const AdminDashboard = () => {
   const [logs, setLogs] = useState([]);
   const [pengeluaranData, setPengeluaranData] = useState([]);
   const [showHppModal, setShowHppModal] = useState(false);
-  const [todayIncome, setTodayIncome] = useState({ dpAmount: 0, paidAmount: 0, totalAmount: 0, transactionCount: 0, transactions: [] });
+  const [incomeDetailDate, setIncomeDetailDate] = useState(() => formatInputDate(new Date()));
 
   const applyPreset = (value) => {
     const today = new Date();
@@ -153,74 +223,15 @@ export const AdminDashboard = () => {
     return unsub;
   }, []);
 
-  useEffect(() => {
-    if (orders.length > 0) {
-      const parseTimestamp = (ts) => {
-        if (!ts) return null;
-        if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
-        if (typeof ts.toDate === 'function') return ts.toDate();
-        return new Date(ts);
-      };
+  const todayIncome = useMemo(
+    () => computeDayIncome(orders, formatInputDate(new Date())),
+    [orders]
+  );
 
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date();
-      endOfDay.setHours(23, 59, 59, 999);
-
-      let totalDPMasukHariIni = 0;
-      let totalPelunasanMasukHariIni = 0;
-      const transactionsList = [];
-
-      orders.forEach(o => {
-        const dpConfirmed = parseTimestamp(o.dp_confirmed_at);
-        const paid = parseTimestamp(o.paid_at);
-        const dpAmount = Number(o.dp_amount || 0);
-        const totalPrice = Number(o.total_price || 0);
-        const remaining = Math.max(0, totalPrice - dpAmount);
-
-        // Cek jika DP dikonfirmasi hari ini
-        if (dpConfirmed && dpConfirmed >= startOfDay && dpConfirmed <= endOfDay && dpAmount > 0) {
-          totalDPMasukHariIni += dpAmount;
-          transactionsList.push({
-            invoice: o.invoice_number || "-",
-            customer: o.customer_name || "-",
-            product: o.product_name || "-",
-            type: "DP (Uang Muka)",
-            amount: dpAmount,
-            date: dpConfirmed.toLocaleDateString('id-ID'),
-            time: dpConfirmed.toLocaleTimeString('id-ID'),
-            status: o.status,
-            orderId: o.id
-          });
-        }
-
-        // Cek jika pelunasan dilakukan hari ini
-        if (paid && paid >= startOfDay && paid <= endOfDay) {
-          const paidAmt = dpAmount > 0 ? remaining : totalPrice;
-          totalPelunasanMasukHariIni += paidAmt;
-          transactionsList.push({
-            invoice: o.invoice_number || "-",
-            customer: o.customer_name || "-",
-            product: o.product_name || "-",
-            type: "Pelunasan / Lunas Penuh",
-            amount: paidAmt,
-            date: paid.toLocaleDateString('id-ID'),
-            time: paid.toLocaleTimeString('id-ID'),
-            status: o.status,
-            orderId: o.id
-          });
-        }
-      });
-
-      setTodayIncome({
-        dpAmount: totalDPMasukHariIni,
-        paidAmount: totalPelunasanMasukHariIni,
-        totalAmount: totalDPMasukHariIni + totalPelunasanMasukHariIni,
-        transactionCount: transactionsList.length,
-        transactions: transactionsList
-      });
-    }
-  }, [orders]);
+  const detailIncome = useMemo(
+    () => computeDayIncome(orders, incomeDetailDate),
+    [orders, incomeDetailDate]
+  );
 
   useEffect(() => {
     if (orders.length > 0) {
@@ -651,19 +662,22 @@ export const AdminDashboard = () => {
         }
       }
 
-      const hasStarted = o.dp_confirmed_at || !['awaiting_dp', 'pending', 'rejected'].includes(o.status);
-      const piutang = totalPrice - paidAmount;
-      if (piutang > 0 && o.status !== 'rejected' && hasStarted) {
-         totalPiutang += piutang;
-         piutangList.push({
-            id: o.id,
-            customer_name: o.customer_name,
-            product_name: o.product_name,
-            status: o.status,
-            total_price: totalPrice,
-            piutang: piutang,
-            created_at: o.created_at
-         });
+      // Only include piutang if order is created within the date range
+      if (isCreatedInRange) {
+        const hasStarted = o.dp_confirmed_at || !['awaiting_dp', 'pending', 'rejected'].includes(o.status);
+        const piutang = totalPrice - paidAmount;
+        if (piutang > 0 && o.status !== 'rejected' && hasStarted) {
+           totalPiutang += piutang;
+           piutangList.push({
+              id: o.id,
+              customer_name: o.customer_name,
+              product_name: o.product_name,
+              status: o.status,
+              total_price: totalPrice,
+              piutang: piutang,
+              created_at: o.created_at
+           });
+        }
       }
     });
 
@@ -986,25 +1000,55 @@ export const AdminDashboard = () => {
 
           {/* Today's Transactions Detail Table */}
           <div className="bg-white rounded-[1.75rem] shadow-[0_4px_24px_rgb(0,0,0,0.05)] p-6 mb-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600/10 flex items-center justify-center">
-                <CreditCard size={18} className="text-emerald-600" />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-5">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600/10 flex items-center justify-center shrink-0">
+                  <CreditCard size={18} className="text-emerald-600" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-[#1A1D1B]">
+                    {isToday(incomeDetailDate) ? 'Detail Uang Masuk Hari Ini' : 'Detail Uang Masuk'}
+                  </h3>
+                  <p className="text-xs font-medium text-[#646A66] truncate">
+                    {isToday(incomeDetailDate)
+                      ? 'Semua transaksi pembayaran hari ini'
+                      : formatDayLabel(incomeDetailDate)}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-extrabold text-[#1A1D1B]">Detail Uang Masuk Hari Ini</h3>
-                <p className="text-xs font-medium text-[#646A66]">Semua transaksi pembayaran hari ini</p>
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg">
-                  {todayIncome.transactionCount} transaksi
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#646A66]">
+                  <span className="whitespace-nowrap">Pilih tanggal</span>
+                  <input
+                    type="date"
+                    value={incomeDetailDate}
+                    onChange={(e) => setIncomeDetailDate(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-[#1A1D1B] outline-none focus:border-emerald-500 focus:bg-white"
+                  />
+                </label>
+                {!isToday(incomeDetailDate) && (
+                  <button
+                    type="button"
+                    onClick={() => setIncomeDetailDate(formatInputDate(new Date()))}
+                    className="h-[38px] px-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold border border-emerald-200 hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                  >
+                    Hari Ini
+                  </button>
+                )}
+                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg whitespace-nowrap">
+                  {detailIncome.transactionCount} transaksi
                 </span>
               </div>
             </div>
 
-            {todayIncome.transactions.length === 0 ? (
+            {detailIncome.transactions.length === 0 ? (
               <div className="py-12 text-center">
                 <CreditCard size={32} className="text-[#94a3b8] mx-auto mb-3 opacity-50" />
-                <p className="text-sm text-[#646A66] font-medium">Belum ada transaksi pembayaran hari ini</p>
+                <p className="text-sm text-[#646A66] font-medium">
+                  {isToday(incomeDetailDate)
+                    ? 'Belum ada transaksi pembayaran hari ini'
+                    : `Belum ada transaksi pembayaran pada ${formatDayLabel(incomeDetailDate)}`}
+                </p>
               </div>
             ) : (
               <div className="overflow-x-auto custom-scrollbar">
@@ -1022,7 +1066,7 @@ export const AdminDashboard = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
-                    {todayIncome.transactions.map((txn, idx) => {
+                    {detailIncome.transactions.map((txn, idx) => {
                       const isDP = txn.type === "DP (Uang Muka)";
                       return (
                         <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
@@ -1050,8 +1094,10 @@ export const AdminDashboard = () => {
                       );
                     })}
                     <tr className="bg-emerald-50/50 font-extrabold">
-                      <td colSpan="6" className="px-4 py-3 text-right text-[#1A1D1B]">Total Uang Masuk Hari Ini:</td>
-                      <td className="px-4 py-3 text-right text-emerald-600">{formatRupiah(todayIncome.totalAmount)}</td>
+                      <td colSpan="6" className="px-4 py-3 text-right text-[#1A1D1B]">
+                        {isToday(incomeDetailDate) ? 'Total Uang Masuk Hari Ini:' : 'Total Uang Masuk:'}
+                      </td>
+                      <td className="px-4 py-3 text-right text-emerald-600">{formatRupiah(detailIncome.totalAmount)}</td>
                       <td></td>
                     </tr>
                   </tbody>

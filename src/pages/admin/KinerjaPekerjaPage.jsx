@@ -10,6 +10,21 @@ const formatDateTime = (ts) => {
   return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+const formatInputDate = (date) => {
+  const d = new Date(date);
+  const y = d.getFullYear();
+  const m = `${d.getMonth() + 1}`.padStart(2, '0');
+  const day = `${d.getDate()}`.padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const parseTimestamp = (ts) => {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  return new Date(ts);
+};
+
 const formatArea = (area) => {
   if (!area) return '0';
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(area);
@@ -35,6 +50,8 @@ export const KinerjaPekerjaPage = () => {
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [actionFilter, setActionFilter] = useState('all');
   const [logPage, setLogPage] = useState(1);
+  const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
+  const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
 
   useEffect(() => {
     setLogPage(1);
@@ -82,8 +99,16 @@ export const KinerjaPekerjaPage = () => {
     const pMap = {};
     const dMap = {};
 
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
     // Produksi: hanya order yg punya dimensi (panjang & lebar) dan sudah done
     for (const o of orders) {
+      // Filter by date
+      const createdAt = parseTimestamp(o.created_at);
+      if (startDate && createdAt && createdAt < startDate) continue;
+      if (endDate && createdAt && createdAt > endDate) continue;
+
       if (o.status !== 'done') continue;
 
       // Helper to process a single item for production metrics
@@ -181,12 +206,21 @@ export const KinerjaPekerjaPage = () => {
     const desArray = Object.values(dMap).sort((a, b) => b.total_fee - a.total_fee);
 
     return { prodWorkers: prodArray, desWorkers: desArray };
-  }, [orders, productionLogs]);
+  }, [orders, productionLogs, filterStart, filterEnd]);
 
   // Cutting workers (Lembar only)
   const cuttingWorkers = useMemo(() => {
     const cMap = {};
+
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
     for (const o of orders) {
+      // Filter by date
+      const createdAt = parseTimestamp(o.created_at);
+      if (startDate && createdAt && createdAt < startDate) continue;
+      if (endDate && createdAt && createdAt > endDate) continue;
+
       if (o.status !== 'done') continue;
       if (o.items && o.items.length > 0) {
         o.items.forEach(it => {
@@ -213,7 +247,7 @@ export const KinerjaPekerjaPage = () => {
       }
     }
     return Object.values(cMap).sort((a, b) => b.total_fee - a.total_fee);
-  }, [orders]);
+  }, [orders, filterStart, filterEnd]);
 
   const allWorkers = useMemo(() => {
     const map = {};
@@ -311,6 +345,26 @@ export const KinerjaPekerjaPage = () => {
           <p className="text-[#646A66] font-medium mt-1">
             Pantau kinerja dan hitung gaji berdasarkan pesanan yang berhasil (Selesai).
           </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Dari
+            <input
+              type="date"
+              value={filterStart}
+              onChange={(e) => setFilterStart(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Sampai
+            <input
+              type="date"
+              value={filterEnd}
+              onChange={(e) => setFilterEnd(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
         </div>
       </div>
 

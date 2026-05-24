@@ -9,10 +9,27 @@ const formatDate = (ts) => {
   return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+const formatInputDate = (date) => {
+  const d = new Date(date);
+  const y = d.getFullYear();
+  const m = `${d.getMonth() + 1}`.padStart(2, '0');
+  const day = `${d.getDate()}`.padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const parseTimestamp = (ts) => {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return new Date(ts.toMillis());
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  return new Date(ts);
+};
+
 export const AktivitasPage = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
+  const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
 
   useEffect(() => {
     // Listen to the last 200 activity logs
@@ -35,9 +52,31 @@ export const AktivitasPage = () => {
     }
   };
 
+  // Reset page when filters change
+  useEffect(() => {
+    setPage(1);
+  }, [filterStart, filterEnd]);
+
+  const filteredAndVisibleLogs = useMemo(() => {
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
+    return logs.filter(l => {
+      if (l.isHidden) return false;
+      
+      const logDate = parseTimestamp(l.created_at);
+      if (!logDate) return false;
+      
+      if (startDate && logDate < startDate) return false;
+      if (endDate && logDate > endDate) return false;
+      
+      return true;
+    });
+  }, [logs, filterStart, filterEnd]);
+
   const visibleLogs = useMemo(() => logs.filter(l => !l.isHidden), [logs]);
-  const totalPages = Math.max(1, Math.ceil(visibleLogs.length / 5));
-  const paginatedLogs = useMemo(() => visibleLogs.slice((page - 1) * 5, page * 5), [visibleLogs, page]);
+  const totalPages = Math.max(1, Math.ceil(filteredAndVisibleLogs.length / 5));
+  const paginatedLogs = useMemo(() => filteredAndVisibleLogs.slice((page - 1) * 5, page * 5), [filteredAndVisibleLogs, page]);
 
   useEffect(() => {
     if (page > totalPages) setPage(Math.max(1, totalPages));
@@ -53,6 +92,26 @@ export const AktivitasPage = () => {
             Pantauan Aktivitas Pekerja
           </h2>
           <p className="text-[#646A66] font-medium mt-1">Live updates aktivitas staf</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Dari
+            <input
+              type="date"
+              value={filterStart}
+              onChange={(e) => setFilterStart(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-xs text-[#1A1D1B] font-semibold">
+            Sampai
+            <input
+              type="date"
+              value={filterEnd}
+              onChange={(e) => setFilterEnd(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-[#1A1D1B] outline-none"
+            />
+          </label>
         </div>
       </div>
 
@@ -124,7 +183,7 @@ export const AktivitasPage = () => {
             </div>
           )}
           
-          {!loading && visibleLogs.length > 5 && (
+          {!loading && filteredAndVisibleLogs.length > 5 && (
             <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
               <span className="text-xs font-bold text-[#646A66]">
                 Halaman {page} dari {totalPages}
