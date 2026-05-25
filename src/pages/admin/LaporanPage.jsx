@@ -177,6 +177,7 @@ export const LaporanPage = () => {
     const clientMap = {};
     const statusMap = {};
     let totalOmzet = 0;
+    let totalProfit = 0;
     let totalPesanan = accrualOrders.length;
     let selesai = 0;
     let totalQuantity = 0;
@@ -186,11 +187,43 @@ export const LaporanPage = () => {
       totalQuantity += Number(o.quantity || 0);
       if (o.status === 'done') selesai++;
 
+      // Hitung order cost (HPP) dari items atau single item
+      const totalPrice = Number(o.total_price || 0);
+      const quantity = Number(o.quantity || 0);
+      let orderCost = 0;
+
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => {
+          const costPerUnit = Number(it.product_cost_per_unit || 0);
+          const pVal = Number(it.panjang) || 0;
+          const lVal = Number(it.lebar) || 0;
+          const qty = Number(it.quantity) || 0;
+          if (pVal > 0 && lVal > 0) {
+            orderCost += pVal * lVal * costPerUnit * qty;
+          } else {
+            orderCost += costPerUnit * qty;
+          }
+        });
+      } else {
+        const pVal = Number(o.panjang) || 0;
+        const lVal = Number(o.lebar) || 0;
+        const costPerUnit = Number(o.product_cost_per_unit || 0);
+        if (pVal > 0 && lVal > 0) {
+          orderCost = pVal * lVal * costPerUnit * quantity;
+        } else {
+          orderCost = costPerUnit * quantity;
+        }
+      }
+
+      const orderProfit = totalPrice - orderCost;
+      totalProfit += orderProfit;
+
       const recognitionDate = getAccrualRecognitionDate(o);
       if (recognitionDate) {
         const key = recognitionDate.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
-        if (!monthlyMap[key]) monthlyMap[key] = { name: key, omzet: 0, ms: recognitionDate.getTime() };
-        monthlyMap[key].omzet += Number(o.total_price || 0);
+        if (!monthlyMap[key]) monthlyMap[key] = { name: key, omzet: 0, profit: 0, ms: recognitionDate.getTime() };
+        monthlyMap[key].omzet += totalPrice;
+        monthlyMap[key].profit += orderProfit;
       }
 
       const cn = o.customer_name || 'Unknown';
@@ -207,8 +240,10 @@ export const LaporanPage = () => {
       .slice(0, 5);
     const statusData = Object.entries(statusMap).map(([name, value]) => ({ name, value }));
     const averageOrderValue = totalPesanan > 0 ? (totalOmzet / totalPesanan) : 0;
+    const averageProfit = totalPesanan > 0 ? (totalProfit / totalPesanan) : 0;
+    const profitMargin = totalOmzet > 0 ? ((totalProfit / totalOmzet) * 100) : 0;
 
-    return { monthlyData, topClients, statusData, totalOmzet, totalPesanan, selesai, averageOrderValue, totalQuantity };
+    return { monthlyData, topClients, statusData, totalOmzet, totalProfit, totalPesanan, selesai, averageOrderValue, averageProfit, profitMargin, totalQuantity };
   }, [accrualOrders]);
 
   const commissionStats = useMemo(() => {
@@ -274,12 +309,14 @@ export const LaporanPage = () => {
     autoTable(pdf, {
       ...commonStyles,
       startY: 44,
-      head: [['Total Omzet', 'Total Pesanan', 'Pesanan Selesai', 'Rata-Rata Transaksi']],
+      head: [['Total Omzet', 'Total Profit', 'Margin Profit', 'Total Pesanan', 'Pesanan Selesai', 'Rata-Rata Profit/Order']],
       body: [[
         formatRupiah(stats.totalOmzet),
+        formatRupiah(stats.totalProfit),
+        `${stats.profitMargin.toFixed(1)}%`,
         `${stats.totalPesanan} Transaksi`,
         `${stats.selesai} Selesai`,
-        formatRupiah(stats.averageOrderValue)
+        formatRupiah(stats.averageProfit)
       ]],
     });
 
@@ -422,7 +459,7 @@ export const LaporanPage = () => {
         {activeTab === 'ikhtisar' && (
           <div className="space-y-6 animate-fade-in">
             {/* Main Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <DetailStatCard
                 icon={<DollarSign size={24} />}
                 label="Total Omzet Keseluruhan"
@@ -430,6 +467,14 @@ export const LaporanPage = () => {
                 sub="Metode Akrual · tanggal validasi"
                 color="text-[#347B5A]"
                 bg="bg-[#EAF4EF]"
+              />
+              <DetailStatCard
+                icon={<DollarSign size={24} />}
+                label="Total Profit Keseluruhan"
+                value={formatRupiah(stats.totalProfit)}
+                sub={`Margin: ${stats.profitMargin.toFixed(1)}%`}
+                color="text-emerald-600"
+                bg="bg-emerald-50"
               />
               <DetailStatCard
                 icon={<Package size={24} />}
@@ -449,9 +494,9 @@ export const LaporanPage = () => {
               />
               <DetailStatCard
                 icon={<TrendingUp size={24} />}
-                label="Rata-Rata Transaksi (AOV)"
-                value={formatRupiah(stats.averageOrderValue)}
-                sub="Omzet / Total Pesanan"
+                label="Rata-Rata Profit/Order"
+                value={formatRupiah(stats.averageProfit)}
+                sub="Total Profit / Total Pesanan"
                 color="text-[#b45309]"
                 bg="bg-amber-50"
               />
@@ -460,11 +505,11 @@ export const LaporanPage = () => {
             {/* Charts Row */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Area Chart: Omzet Monthly Trend */}
-              <div className="lg:col-span-2 bg-white p-6 rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-100">
+              <div className="lg:col-span-1 bg-white p-6 rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-100">
                 <div className="flex justify-between items-center mb-8">
                   <div>
-                    <h3 className="text-lg font-black text-[#1A1D1B]">Tren Pendapatan Bulanan</h3>
-                    <p className="text-sm font-medium text-[#646A66]">Omzet akrual berdasarkan tanggal validasi pesanan</p>
+                    <h3 className="text-lg font-black text-[#1A1D1B]">Tren Omzet Bulanan</h3>
+                    <p className="text-sm font-medium text-[#646A66]">Revenue berdasarkan tanggal validasi</p>
                   </div>
                   <div className="bg-slate-50 px-3 py-1 rounded-lg text-xs font-bold text-slate-500 border border-slate-200">
                     Total {stats.monthlyData.length} Bulan
@@ -491,6 +536,43 @@ export const LaporanPage = () => {
                         itemStyle={{ color: '#1A1D1B' }}
                       />
                       <Area type="monotone" dataKey="omzet" stroke="#607d6e" strokeWidth={4} fillOpacity={1} fill="url(#colorOmzet)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+
+              {/* Area Chart: Profit Monthly Trend */}
+              <div className="lg:col-span-1 bg-white p-6 rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-100">
+                <div className="flex justify-between items-center mb-8">
+                  <div>
+                    <h3 className="text-lg font-black text-[#1A1D1B]">Tren Profit Bulanan</h3>
+                    <p className="text-sm font-medium text-[#646A66]">Keuntungan kotor (harga jual - HPP)</p>
+                  </div>
+                  <div className="bg-slate-50 px-3 py-1 rounded-lg text-xs font-bold text-slate-500 border border-slate-200">
+                    Total {stats.monthlyData.length} Bulan
+                  </div>
+                </div>
+
+                {stats.monthlyData.length === 0 ? (
+                  <div className="h-[280px] flex items-center justify-center text-slate-400 font-semibold bg-slate-50 rounded-2xl">Belum ada data profit</div>
+                ) : (
+                  <ResponsiveContainer width="100%" height={280}>
+                    <AreaChart data={stats.monthlyData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fontWeight: 600, fill: '#646A66' }} dy={10} />
+                      <YAxis tickFormatter={v => `${(v / 1000000).toFixed(0)}M`} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#646A66' }} dx={-10} />
+                      <Tooltip
+                        formatter={v => [`${formatRupiah(v)}`, 'Profit']}
+                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.1)', padding: '12px 16px', fontWeight: 'bold' }}
+                        itemStyle={{ color: '#1A1D1B' }}
+                      />
+                      <Area type="monotone" dataKey="profit" stroke="#10b981" strokeWidth={4} fillOpacity={1} fill="url(#colorProfit)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 )}
@@ -727,17 +809,21 @@ export const LaporanPage = () => {
             <thead>
               <tr className="bg-gray-100">
                 <th className="border border-black px-3 py-2 text-left font-bold">Total Omzet</th>
+                <th className="border border-black px-3 py-2 text-left font-bold">Total Profit</th>
+                <th className="border border-black px-3 py-2 text-left font-bold">Margin Profit</th>
                 <th className="border border-black px-3 py-2 text-left font-bold">Total Pesanan</th>
                 <th className="border border-black px-3 py-2 text-left font-bold">Pesanan Selesai</th>
-                <th className="border border-black px-3 py-2 text-left font-bold">Rata-Rata Transaksi</th>
+                <th className="border border-black px-3 py-2 text-left font-bold">Rata-Rata Profit</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td className="border border-black px-3 py-2">{formatRupiah(stats.totalOmzet)}</td>
+                <td className="border border-black px-3 py-2">{formatRupiah(stats.totalProfit)}</td>
+                <td className="border border-black px-3 py-2">{stats.profitMargin.toFixed(1)}%</td>
                 <td className="border border-black px-3 py-2">{stats.totalPesanan} Transaksi</td>
                 <td className="border border-black px-3 py-2">{stats.selesai} Selesai</td>
-                <td className="border border-black px-3 py-2">{formatRupiah(stats.averageOrderValue)}</td>
+                <td className="border border-black px-3 py-2">{formatRupiah(stats.averageProfit)}</td>
               </tr>
             </tbody>
           </table>
