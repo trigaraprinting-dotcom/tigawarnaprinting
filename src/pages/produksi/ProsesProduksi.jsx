@@ -6,7 +6,7 @@ import { Modal } from '../../components/Modal';
 import {
   Printer, Package, PackageCheck, CheckCircle2,
   ChevronRight, ArrowRight, Clock, PlusCircle,
-  Hammer, Layers, Ruler
+  Hammer, Layers, Ruler, FileText, StickyNote
 } from 'lucide-react';
 
 const formatDate = (ts) => {
@@ -215,7 +215,11 @@ export const ProsesProduksi = () => {
                     <div className="flex items-start justify-between gap-2 mb-3 mt-1">
                       <div className="min-w-0">
                         <p className="font-extrabold text-[#1A1D1B] text-[13px] leading-tight truncate">{order.customer_name}</p>
-                        <p className="text-[11px] text-slate-400 font-semibold truncate mt-0.5">{order.product_name}</p>
+                        <p className="text-[11px] text-slate-400 font-semibold truncate mt-0.5">
+                          {order.items && order.items.length > 0
+                            ? order.items.map(it => it.product_name).join(', ')
+                            : order.product_name}
+                        </p>
                       </div>
                       <ChevronRight size={15} className="text-slate-300 shrink-0 group-hover:text-slate-500 transition-colors mt-0.5" />
                     </div>
@@ -231,8 +235,9 @@ export const ProsesProduksi = () => {
                     </div>
 
                     {order.notes && (
-                      <div className="mt-3 bg-amber-50 text-amber-700 text-[10px] font-semibold px-2.5 py-1.5 rounded-lg leading-relaxed line-clamp-2">
-                        📝 {order.notes}
+                      <div className="mt-3 bg-amber-50 text-amber-700 text-[10px] font-semibold px-2.5 py-1.5 rounded-lg leading-relaxed line-clamp-2 flex items-start gap-1">
+                        <StickyNote size={11} className="mt-0.5 text-amber-600 shrink-0" />
+                        <span>{order.notes}</span>
                       </div>
                     )}
                   </div>
@@ -276,7 +281,14 @@ export const ProsesProduksi = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  ['Produk', selectedOrder.product_name],
+                  [
+                    'Produk',
+                    selectedOrder.items && selectedOrder.items.length > 0
+                      ? selectedOrder.items.length === 1
+                        ? selectedOrder.items[0].product_name
+                        : `${selectedOrder.items[0].product_name} (+ ${selectedOrder.items.length - 1} item lainnya)`
+                      : selectedOrder.product_name
+                  ],
                   ['Nama File', selectedOrder.file_name || '-'],
                   ['Jumlah', `${selectedOrder.quantity} ${selectedOrder.product_unit}`],
                   ['Tgl Masuk', formatDate(selectedOrder.created_at)],
@@ -287,6 +299,51 @@ export const ProsesProduksi = () => {
                   </div>
                 ))}
               </div>
+
+              {/* Detail Item breakdown */}
+              {selectedOrder.items && selectedOrder.items.length > 0 && (
+                <div className="space-y-2.5">
+                  <p className="text-[10px] font-extrabold text-[#646A66] uppercase tracking-widest mb-1">Detail Item</p>
+                  <div className="space-y-2.5 max-h-[240px] overflow-y-auto hide-scrollbar pr-1">
+                    {selectedOrder.items.map((item, idx) => (
+                      <div key={idx} className="bg-white border border-slate-100 rounded-xl p-3.5 shadow-sm">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <p className="font-bold text-[13px] text-[#1A1D1B] truncate">{item.product_name}</p>
+                          <span className="bg-emerald-50 text-[#3d6b5a] font-extrabold px-2 py-0.5 rounded text-[11px] shrink-0">
+                            {item.quantity} {item.product_unit || 'pcs'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.file_name && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 text-slate-500 text-[10px] font-bold">
+                              <FileText size={10} className="text-slate-400" />
+                              {item.file_name}
+                            </span>
+                          )}
+                          {(item.width || item.height || item.panjang || item.lebar) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 text-slate-500 text-[10px] font-bold">
+                              <Ruler size={10} className="text-slate-400" />
+                              {item.panjang || item.width || '-'} × {item.lebar || item.height || '-'} {item.unit || 'm'}
+                            </span>
+                          )}
+                          {item.jasa_pasang_kayu && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100 text-[10px] font-bold">
+                              <Hammer size={10} className="text-amber-500" />
+                              Pasang Kayu
+                            </span>
+                          )}
+                          {item.jasa_lipat_press && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100 text-[10px] font-bold">
+                              <Layers size={10} className="text-rose-500" />
+                              Lipat Press
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Jasa Tambahan Meter - tampil di produksi & finishing */}
               {(() => {

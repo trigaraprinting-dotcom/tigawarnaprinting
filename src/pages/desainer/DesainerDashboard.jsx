@@ -75,9 +75,10 @@ export const DesainerDashboard = () => {
   });
 
   const filtered = designerOrders.filter(o => {
+    const productText = o.items && o.items.length > 0 ? o.items.map(i => i.product_name).join(' ') : (o.product_name || '');
     const matchSearch = !search ||
       o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-      o.product_name?.toLowerCase().includes(search.toLowerCase());
+      productText?.toLowerCase().includes(search.toLowerCase());
     return matchSearch;
   });
 
