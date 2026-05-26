@@ -39,7 +39,24 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   const sisa     = total - dp;
   const printTotal   = total - Number(orderToPrint.design_price || 0);
   const unitPrice    = Math.round(printTotal / Math.max(1, orderToPrint.quantity || 1));
-  const printableItems = orderToPrint.items?.filter(it => it.item_type !== 'design_service') || [];
+  const isDesignOnlyOrder = orderToPrint.order_type === 'design_only';
+
+  const getItemLinePrice = (it) => {
+    if (it.needs_design && Number(it.design_price || 0) > 0) {
+      return Number(it.design_price);
+    }
+    return Number(it.harga_satuan || it.product_sell_price || 0);
+  };
+
+  /** Item jasa murni (bukan produk + addon desain) — jangan cetak dua kali */
+  const isStandaloneServiceItem = (it) =>
+    it.item_type === 'design_service' ||
+    (it.needs_design && Number(it.design_price || 0) > 0 && Number(it.harga_satuan || 0) === 0) ||
+    (isDesignOnlyOrder && (it.product_unit === 'Layanan' || it.product_satuan === 'Layanan'));
+
+  const printableItems = isDesignOnlyOrder
+    ? []
+    : (orderToPrint.items?.filter(it => !isStandaloneServiceItem(it)) || []);
 
   const calcItemTotal = (it) => {
     const harga = Number(it.harga_satuan || it.product_sell_price || 0);
@@ -104,7 +121,25 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* ITEMS */}
         <div style={S.section}>
-          {printableItems.length > 0 ? (
+          {isDesignOnlyOrder && orderToPrint.items?.length > 0 ? (
+            orderToPrint.items.map((it, idx) => {
+              seqIndex++;
+              const linePrice = getItemLinePrice(it);
+              const qty = Number(it.quantity) || 1;
+              const lineTotal = linePrice * qty;
+              return (
+                <div key={idx} style={{ marginBottom: '6px' }}>
+                  <div style={{ fontWeight: 'normal' }}>
+                    {seqIndex}. {it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
+                    <span>{formatRupiah(linePrice)} x{qty}</span>
+                    <span>{formatRupiah(lineTotal)}</span>
+                  </div>
+                </div>
+              );
+            })
+          ) : printableItems.length > 0 ? (
             printableItems.map((it, idx) => {
               seqIndex++;
               return (
@@ -136,9 +171,9 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             })()
           ) : null}
 
-          {/* Jasa Desain (Aggregated) */}
-          {(() => {
-            const designItems = orderToPrint.items?.filter(it => it.needs_design && Number(it.design_price) > 0) || [];
+          {/* Jasa Desain (Aggregated) — hanya pesanan produk, bukan jasa murni */}
+          {!isDesignOnlyOrder && (() => {
+            const designItems = orderToPrint.items?.filter(it => it.needs_design && Number(it.design_price) > 0 && !isStandaloneServiceItem(it)) || [];
             const legacyDesign = orderToPrint.needs_design ? Number(orderToPrint.design_price) : 0;
             const totalDesign = designItems.length > 0 
                 ? designItems.reduce((s, it) => s + Number(it.design_price), 0)
@@ -150,7 +185,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               seqIndex++;
               const unitPriceDesign = Math.round(totalDesign / qty);
               const designFileName = designItems[0]?.file_name || orderToPrint.file_name;
-              const designLabel = orderToPrint.order_type === 'design_only' && designFileName && designFileName !== '-'
+              const designLabel = designFileName && designFileName !== '-'
                 ? `${designFileName} | Jasa Desain`
                 : 'Jasa Desain';
               return (
@@ -169,7 +204,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           })()}
 
           {/* Multi-item ongkos_potong */}
-          {(() => {
+          {!isDesignOnlyOrder && (() => {
             const cuttingItems = orderToPrint.items?.filter(it => Number(it.ongkos_potong) > 0) || [];
             const totalCutting = cuttingItems.reduce((s, it) => s + Number(it.ongkos_potong), 0);
             if (totalCutting > 0) {
@@ -192,7 +227,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           })()}
 
           {/* Jasa Pasang Kayu (Aggregated) */}
-          {(() => {
+          {!isDesignOnlyOrder && (() => {
             const pasangKayuItems = orderToPrint.items?.filter(it => it.jasa_pasang_kayu && Number(it.harga_pasang_kayu) > 0) || [];
             const totalPasangKayu = pasangKayuItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_pasang_kayu), 0);
             if (totalPasangKayu > 0) {
@@ -215,7 +250,7 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           })()}
 
           {/* Jasa Lipat Press (Aggregated) */}
-          {(() => {
+          {!isDesignOnlyOrder && (() => {
             const lipatPressItems = orderToPrint.items?.filter(it => it.jasa_lipat_press && Number(it.harga_lipat_press) > 0) || [];
             const totalLipatPress = lipatPressItems.reduce((s, it) => s + calcServiceTotal(it, it.harga_lipat_press), 0);
             if (totalLipatPress > 0) {

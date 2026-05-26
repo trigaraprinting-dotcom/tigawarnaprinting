@@ -519,6 +519,14 @@ export const CSDashboard = () => {
                   const hasDimensions = pVal > 0 && lVal > 0;
                   const luas = hasDimensions ? pVal * lVal : 0;
                   const keliling = it.keliling || (hasDimensions ? 2 * (pVal + lVal) : 0);
+                  const isStandaloneService =
+                    selectedOrder.order_type === 'design_only' ||
+                    it.item_type === 'design_service' ||
+                    (it.needs_design && Number(it.design_price || 0) > 0 && Number(it.harga_satuan || 0) === 0);
+                  const linePrice = isStandaloneService && it.needs_design
+                    ? Number(it.design_price || 0)
+                    : Number(it.harga_satuan || 0);
+                  const showDesignAddOn = it.needs_design && Number(it.design_price || 0) > 0 && !isStandaloneService;
 
                   return (
                     <div key={idx} className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2">
@@ -533,7 +541,7 @@ export const CSDashboard = () => {
                       </div>
 
                       <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-500">
-                        <div>Harga: <span className="text-[#1A1D1B] font-bold">{formatRupiah(it.harga_satuan)}</span></div>
+                        <div>Harga: <span className="text-[#1A1D1B] font-bold">{formatRupiah(linePrice)}</span></div>
                         {hasDimensions && (
                           <div className="col-span-2 text-[10px] text-slate-400 mt-0.5">
                             Ukuran: {pVal} × {lVal} m (Luas: {luas.toFixed(2)} m² | Kel: {keliling.toFixed(2)} m)
@@ -550,10 +558,16 @@ export const CSDashboard = () => {
                               <span className="text-[#1A1D1B]">{formatRupiah(it.ongkos_potong)}</span>
                             </div>
                           )}
-                          {it.needs_design && Number(it.design_price || 0) > 0 && (
+                          {showDesignAddOn && (
                             <div className="flex justify-between items-center text-rose-600">
                               <span>🎨 Jasa Desain ({it.designer_email || 'Desainer'})</span>
                               <span>{formatRupiah(it.design_price)}</span>
+                            </div>
+                          )}
+                          {isStandaloneService && it.needs_design && it.designer_email && (
+                            <div className="flex justify-between items-center text-rose-600">
+                              <span>🎨 Desainer</span>
+                              <span className="truncate max-w-[140px]">{it.designer_email}</span>
                             </div>
                           )}
                           {it.jasa_pasang_kayu && (

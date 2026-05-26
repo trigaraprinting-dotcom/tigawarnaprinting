@@ -27,6 +27,9 @@ const EMPTY_ORDER = {
   dp_amount: '',
   notes: '',
   items: [],
+  services: [],
+  service_type: 'Jasa Desain',
+  custom_service_type: '',
 };
 
 const EMPTY_ITEM = {
@@ -50,6 +53,16 @@ const EMPTY_ITEM = {
   harga_lipat_press: '',
 };
 
+const EMPTY_SERVICE = {
+  item_type: 'service',
+  service_type: 'Jasa Desain',
+  custom_service_type: '',
+  product_name: '',
+  designer_email: '',
+  harga_jasa: 0,
+  file_name: '',
+};
+
 const DESIGN_ONLY_CATEGORY = 'Jasa Desain';
 const DESIGN_ONLY_PRODUCT = 'Jasa Desain';
 
@@ -61,6 +74,8 @@ export const EditPesanan = () => {
   const [form, setForm] = useState(EMPTY_ORDER);
   const [currentItem, setCurrentItem] = useState(EMPTY_ITEM);
   const [editingIndex, setEditingIndex] = useState(null);
+  const [currentService, setCurrentService] = useState(EMPTY_SERVICE);
+  const [serviceEditingIndex, setServiceEditingIndex] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [designers, setDesigners] = useState([]);
@@ -120,7 +135,42 @@ export const EditPesanan = () => {
 
           const inferredDesignOnly =
             data.order_type === 'design_only' ||
-            (fetchedItems.length > 0 && fetchedItems.every(it => isDesignServiceItem(it)));
+            (fetchedItems.length > 0 && fetchedItems.every(it => it.item_type === 'design_service' || it.item_type === 'service'));
+
+          let serviceType = 'Jasa Desain';
+          let customServiceType = '';
+          let designPrice = data.design_price || '';
+          let fetchedServices = [];
+          
+          if (inferredDesignOnly && fetchedItems.length > 0) {
+            const firstItem = fetchedItems[0];
+            if (isDesignServiceItem(firstItem)) {
+              serviceType = 'Jasa Desain';
+              designPrice = data.design_price || firstItem.design_price || '';
+            } else if (['Jasa Lipat Press', 'Jasa Pasang Kayu', 'Jasa Cutting'].includes(firstItem.product_name)) {
+              serviceType = firstItem.product_name;
+              designPrice = firstItem.harga_satuan || '';
+            } else {
+              serviceType = 'Lainnya';
+              customServiceType = firstItem.product_name || '';
+              designPrice = firstItem.harga_satuan || '';
+            }
+
+            // Convert items array back to services array format for design_only orders
+            fetchedServices = fetchedItems.map(item => {
+              const isDesign = item.kategori_produk === 'Jasa Desain' || isDesignServiceItem(item) || item.needs_design;
+              const knownService = ['Jasa Lipat Press', 'Jasa Pasang Kayu', 'Jasa Cutting'].includes(item.product_name);
+              return {
+                item_type: isDesign ? 'design_service' : (item.item_type || 'service'),
+                service_type: isDesign ? 'Jasa Desain' : (knownService ? item.product_name : 'Lainnya'),
+                custom_service_type: !isDesign && !knownService ? (item.product_name || '') : '',
+                product_name: item.product_name || '',
+                designer_email: item.designer_email || '',
+                harga_jasa: isDesign ? (item.design_price || item.harga_jasa || 0) : (item.harga_satuan || item.harga_jasa || 0),
+                file_name: item.file_name || '',
+              };
+            });
+          }
 
           setForm({
             ...EMPTY_ORDER,
@@ -132,11 +182,14 @@ export const EditPesanan = () => {
             panjang: data.panjang || '',
             lebar: data.lebar || '',
             ongkos_potong: data.ongkos_potong || '',
-            design_price: data.design_price || '',
+            design_price: designPrice,
             designer_email: data.designer_email || fetchedItems.find(it => isDesignServiceItem(it))?.designer_email || '',
             file_name: data.file_name || fetchedItems.find(it => isDesignServiceItem(it))?.file_name || '',
             dp_amount: data.dp_amount || '',
             harga_satuan: data.product_sell_price || data.harga_satuan || '',
+            service_type: serviceType,
+            custom_service_type: customServiceType,
+            services: fetchedServices,
           });
         } else {
           setAddMsg('Pesanan tidak ditemukan');
@@ -257,8 +310,8 @@ export const EditPesanan = () => {
     return calculateItemTotal(item);
   };
 
-  const calculateOrderTotal = (items) => {
-    return (items || []).reduce((s, it) => {
+  const calculateOrderTotal = (items, services = []) => {
+    const itemsTotal = (items || []).reduce((s, it) => {
       const itemBase = calculateItemTotal(it);
       const ongkos = Number(it.ongkos_potong) || 0;
       const design = it.needs_design ? (Number(it.design_price) || 0) : 0;
@@ -266,6 +319,12 @@ export const EditPesanan = () => {
       const lipatPress = it.jasa_lipat_press ? calculateServiceTotal(it, it.harga_lipat_press) : 0;
       return s + itemBase + ongkos + design + pasangKayu + lipatPress;
     }, 0);
+
+    const servicesTotal = (services || []).reduce((s, svc) => {
+      return s + (Number(svc.harga_jasa) || 0);
+    }, 0);
+
+    return itemsTotal + servicesTotal;
   };
 
   const handleProductChange = (val) => {
@@ -326,7 +385,7 @@ export const EditPesanan = () => {
       } else {
         newItems.push({ ...currentItem });
       }
-      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems) };
+      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems, f.services) };
     });
     setCurrentItem({ ...EMPTY_ITEM, kategori_produk: form.kategori_produk });
     setEditingIndex(null);
@@ -336,12 +395,58 @@ export const EditPesanan = () => {
     setForm(f => {
       const newItems = [...(f.items || [])];
       newItems.splice(index, 1);
-      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems) };
+      return { ...f, items: newItems, total_price: calculateOrderTotal(newItems, f.services) };
     });
     if (editingIndex === index) {
       setEditingIndex(null);
       setCurrentItem(it => ({ ...it, product_name: '', quantity: 1, file_name: '', needs_design: false }));
     }
+  };
+
+  const addCurrentService = () => {
+    if (currentService.service_type === 'Lainnya' && !currentService.custom_service_type) return;
+    if (!currentService.harga_jasa) return;
+    if (currentService.service_type === 'Jasa Desain' && !currentService.designer_email) return;
+
+    const serviceName = currentService.service_type === 'Lainnya' 
+      ? currentService.custom_service_type 
+      : currentService.service_type;
+
+    setForm(f => {
+      let newServices = [...(f.services || [])];
+      const serviceData = {
+        ...currentService,
+        product_name: serviceName,
+      };
+      
+      if (serviceEditingIndex !== null) {
+        newServices[serviceEditingIndex] = serviceData;
+      } else {
+        newServices.push(serviceData);
+      }
+      return { ...f, services: newServices, total_price: calculateOrderTotal(f.items, newServices) };
+    });
+    
+    setCurrentService(EMPTY_SERVICE);
+    setServiceEditingIndex(null);
+  };
+
+  const removeService = (index) => {
+    setForm(f => {
+      const newServices = [...(f.services || [])];
+      newServices.splice(index, 1);
+      return { ...f, services: newServices, total_price: calculateOrderTotal(f.items, newServices) };
+    });
+    if (serviceEditingIndex === index) {
+      setServiceEditingIndex(null);
+      setCurrentService(EMPTY_SERVICE);
+    }
+  };
+
+  const editService = (index) => {
+    const serviceToEdit = form.services[index];
+    setCurrentService({ ...serviceToEdit });
+    setServiceEditingIndex(index);
   };
 
   const editItem = (index) => {
@@ -372,144 +477,190 @@ export const EditPesanan = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    let finalItems = [...(form.items || [])];
     if (isDesignOnly) {
-      finalItems = [{
-        item_type: 'design_service',
-        kategori_produk: DESIGN_ONLY_CATEGORY,
-        product_name: DESIGN_ONLY_PRODUCT,
+      let finalServices = [...(form.services || [])];
+      if (serviceEditingIndex !== null) {
+        const serviceName = currentService.service_type === 'Lainnya'
+          ? currentService.custom_service_type
+          : currentService.service_type;
+        finalServices[serviceEditingIndex] = { ...currentService, product_name: serviceName };
+      } else if (
+        currentService.harga_jasa &&
+        (currentService.service_type !== 'Jasa Desain' || currentService.designer_email) &&
+        (currentService.service_type !== 'Lainnya' || currentService.custom_service_type)
+      ) {
+        const serviceName = currentService.service_type === 'Lainnya'
+          ? currentService.custom_service_type
+          : currentService.service_type;
+        finalServices.push({ ...currentService, product_name: serviceName });
+      }
+
+      if (!form.customer_name || finalServices.length === 0) {
+        setAddMsg('Pastikan nama klien dan jasa sudah terisi');
+        return;
+      }
+
+      // Convert services to items format
+      const items = finalServices.map((svc) => ({
+        item_type: svc.service_type === 'Jasa Desain' ? 'design_service' : (svc.item_type || 'service'),
+        kategori_produk: svc.service_type === 'Jasa Desain' ? 'Jasa Desain' : 'Jasa Lainnya',
+        product_name: svc.product_name,
         product_satuan: 'Layanan',
         product_unit: 'Layanan',
-        harga_satuan: 0,
+        harga_satuan: svc.service_type === 'Jasa Desain' ? 0 : Number(svc.harga_jasa) || 0,
         product_cost_per_unit: 0,
         quantity: 1,
         panjang: null,
         lebar: null,
+        keliling: 0,
         ongkos_potong: 0,
-        file_name: form.file_name || 'Brief desain',
-        needs_design: true,
-        designer_email: form.designer_email,
-        design_price: Number(form.design_price) || 0,
+        file_name: svc.file_name || '-',
+        needs_design: svc.service_type === 'Jasa Desain',
+        designer_email: svc.designer_email || '',
+        design_price: svc.service_type === 'Jasa Desain' ? Number(svc.harga_jasa) || 0 : 0,
         jasa_pasang_kayu: false,
         harga_pasang_kayu: 0,
         jasa_lipat_press: false,
         harga_lipat_press: 0,
-      }];
-    } else if (editingIndex !== null) {
-       finalItems[editingIndex] = { ...currentItem };
-    } else if (currentItem.product_name) {
-       finalItems.push({ ...currentItem });
-    }
+      }));
 
-    if (isDesignOnly && (!form.customer_name || !form.designer_email || !(Number(form.design_price) > 0))) {
-      setAddMsg('Pastikan nama klien, desainer, dan harga desain sudah terisi');
-      return;
-    }
-
-    if (!isDesignOnly && (!form.customer_name || finalItems.length === 0 || !form.kategori_produk)) {
-      setAddMsg('Pastikan barang pesanan sudah terisi');
-      return;
-    }
-
-    try {
-      const items = (finalItems && finalItems.length > 0) ? finalItems.map(it => {
-        const pVal = it.panjang ? Number(it.panjang) : null;
-        const lVal = it.lebar ? Number(it.lebar) : null;
-        const kelilingVal = (pVal && lVal) ? 2 * (pVal + lVal) : 0;
-        return {
-          ...it,
-          harga_satuan: Number(it.harga_satuan) || 0,
-          quantity: Number(it.quantity) || 0,
-          panjang: pVal,
-          lebar: lVal,
-          keliling: kelilingVal,
-          ongkos_potong: Number(it.ongkos_potong) || 0,
-          product_unit: it.product_unit || it.product_satuan || 'Pcs',
-          design_price: it.needs_design ? Number(it.design_price || 0) : 0,
-          jasa_pasang_kayu: it.jasa_pasang_kayu || false,
-          harga_pasang_kayu: it.jasa_pasang_kayu ? (Number(it.harga_pasang_kayu) || 0) : 0,
-          jasa_lipat_press: it.jasa_lipat_press || false,
-          harga_lipat_press: it.jasa_lipat_press ? (Number(it.harga_lipat_press) || 0) : 0,
-        };
-      }) : [{
-        product_name: form.product_name,
-        harga_satuan: Number(form.harga_satuan) || 0,
-        quantity: Number(form.quantity) || 0,
-        panjang: form.panjang ? Number(form.panjang) : null,
-        lebar: form.lebar ? Number(form.lebar) : null,
-        ongkos_potong: Number(form.ongkos_potong) || 0,
-        product_cost_per_unit: Number(form.product_cost_per_unit) || 0,
-        product_id: form.product_id || null,
-        product_satuan: form.product_satuan || null,
-        product_unit: form.product_satuan || 'Pcs',
-        file_name: form.file_name || '',
-        needs_design: form.needs_design || false,
-        designer_email: form.designer_email || '',
-        design_price: form.needs_design ? Number(form.design_price || 0) : 0,
-      }];
-
-      const totalPrice = calculateOrderTotal(items);
-
-      let totalCost = 0;
-      items.forEach(it => {
-        const costPerUnit = Number(it.product_cost_per_unit || 0);
-        const pVal = Number(it.panjang) || 0;
-        const lVal = Number(it.lebar) || 0;
-        const qty = Number(it.quantity) || 0;
-        if (pVal > 0 && lVal > 0) {
-          totalCost += (pVal * lVal) * costPerUnit * qty;
-        } else {
-          totalCost += costPerUnit * qty;
-        }
-      });
-      const profit = totalPrice - totalCost;
-
+      const totalPrice = calculateOrderTotal(items, []);
       const isAnyDesign = items.some(it => it.needs_design);
       const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
       const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
 
-      // DEBUG: Log designer info
-      console.log('[EditPesanan Debug] Update Pesanan dengan Desain:', {
-        isAnyDesign,
-        fallbackDesigner,
-        itemsWithDesign: items.filter(it => it.needs_design).map(it => ({
-          product_name: it.product_name,
-          needs_design: it.needs_design,
-          designer_email: it.designer_email,
-          design_price: it.design_price,
-        })),
-        totalItems: items.length,
-      });
+      try {
+        await editOrder(id, {
+          customer_name: form.customer_name,
+          customer_phone: form.customer_phone,
+          order_type: 'design_only',
+          kategori_produk: 'Jasa Desain',
+          product_name: items[0]?.product_name || 'Layanan',
+          product_id: null,
+          product_unit: 'Layanan',
+          file_name: items[0]?.file_name || '-',
+          items,
+          quantity: items.length,
+          needs_design: isAnyDesign,
+          designer_email: isAnyDesign ? fallbackDesigner : null,
+          design_price: isAnyDesign ? sumDesignPrice : 0,
+          total_price: totalPrice,
+          profit: totalPrice,
+          dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
+          status: form.status === 'pending' || form.status === 'awaiting_dp'
+                  ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
+                  : form.status,
+          notes: form.notes,
+          cs_email: user?.email || 'Unknown',
+        });
+        setAddMsg('✓ Pesanan berhasil diperbarui!');
+        setTimeout(() => {
+          navigate('/cs/dashboard');
+        }, 1500);
+      } catch (err) {
+        setAddMsg('Error: ' + err.message);
+      }
+    } else {
+      // For product orders, use existing logic
+      let finalItems = [...(form.items || [])];
+      if (editingIndex !== null) {
+        finalItems[editingIndex] = { ...currentItem };
+      } else if (currentItem.product_name) {
+        finalItems.push({ ...currentItem });
+      }
 
-      await editOrder(id, {
-        customer_name: form.customer_name,
-        customer_phone: form.customer_phone,
-        order_type: isDesignOnly ? 'design_only' : 'product',
-        kategori_produk: isDesignOnly ? DESIGN_ONLY_CATEGORY : form.kategori_produk,
-        product_name: items[0]?.product_name || form.product_name || '-',
-        product_id: items[0]?.product_id || form.product_id || null,
-        product_unit: items[0]?.product_unit || items[0]?.product_satuan || form.product_satuan || 'Pcs',
-        file_name: items[0]?.file_name || form.file_name || '-',
-        items,
-        quantity: items.reduce((s, it) => s + Number(it.quantity || 0), 0),
-        needs_design: isAnyDesign,
-        designer_email: isAnyDesign ? fallbackDesigner : null,
-        design_price: isAnyDesign ? sumDesignPrice : 0,
-        total_price: totalPrice,
-        profit,
-        dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
-        status: form.status === 'pending' || form.status === 'awaiting_dp'
-                ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
-                : form.status,
-        notes: form.notes,
-        cs_email: user?.email || 'Unknown',
-      });
-      setAddMsg('✓ Pesanan berhasil diperbarui!');
-      setTimeout(() => {
-        navigate('/cs/dashboard');
-      }, 1500);
-    } catch (err) {
-      setAddMsg('Error: ' + err.message);
+      if (!form.customer_name || finalItems.length === 0 || !form.kategori_produk) {
+        setAddMsg('Pastikan barang pesanan sudah terisi');
+        return;
+      }
+
+      try {
+        const items = (finalItems && finalItems.length > 0) ? finalItems.map(it => {
+          const pVal = it.panjang ? Number(it.panjang) : null;
+          const lVal = it.lebar ? Number(it.lebar) : null;
+          const kelilingVal = (pVal && lVal) ? 2 * (pVal + lVal) : 0;
+          return {
+            ...it,
+            harga_satuan: Number(it.harga_satuan) || 0,
+            quantity: Number(it.quantity) || 0,
+            panjang: pVal,
+            lebar: lVal,
+            keliling: kelilingVal,
+            ongkos_potong: Number(it.ongkos_potong) || 0,
+            product_unit: it.product_unit || it.product_satuan || 'Pcs',
+            design_price: it.needs_design ? Number(it.design_price || 0) : 0,
+            jasa_pasang_kayu: it.jasa_pasang_kayu || false,
+            harga_pasang_kayu: it.jasa_pasang_kayu ? (Number(it.harga_pasang_kayu) || 0) : 0,
+            jasa_lipat_press: it.jasa_lipat_press || false,
+            harga_lipat_press: it.jasa_lipat_press ? (Number(it.harga_lipat_press) || 0) : 0,
+          };
+        }) : [{
+          product_name: form.product_name,
+          harga_satuan: Number(form.harga_satuan) || 0,
+          quantity: Number(form.quantity) || 0,
+          panjang: form.panjang ? Number(form.panjang) : null,
+          lebar: form.lebar ? Number(form.lebar) : null,
+          ongkos_potong: Number(form.ongkos_potong) || 0,
+          product_cost_per_unit: Number(form.product_cost_per_unit) || 0,
+          product_id: form.product_id || null,
+          product_satuan: form.product_satuan || null,
+          product_unit: form.product_satuan || 'Pcs',
+          file_name: form.file_name || '',
+          needs_design: form.needs_design || false,
+          designer_email: form.designer_email || '',
+          design_price: form.needs_design ? Number(form.design_price || 0) : 0,
+        }];
+
+        const totalPrice = calculateOrderTotal(items, []);
+
+        let totalCost = 0;
+        items.forEach(it => {
+          const costPerUnit = Number(it.product_cost_per_unit || 0);
+          const pVal = Number(it.panjang) || 0;
+          const lVal = Number(it.lebar) || 0;
+          const qty = Number(it.quantity) || 0;
+          if (pVal > 0 && lVal > 0) {
+            totalCost += (pVal * lVal) * costPerUnit * qty;
+          } else {
+            totalCost += costPerUnit * qty;
+          }
+        });
+        const profit = totalPrice - totalCost;
+
+        const isAnyDesign = items.some(it => it.needs_design);
+        const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
+        const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
+
+        await editOrder(id, {
+          customer_name: form.customer_name,
+          customer_phone: form.customer_phone,
+          order_type: 'product',
+          kategori_produk: form.kategori_produk,
+          product_name: items[0]?.product_name || form.product_name || '-',
+          product_id: items[0]?.product_id || form.product_id || null,
+          product_unit: items[0]?.product_unit || items[0]?.product_satuan || form.product_satuan || 'Pcs',
+          file_name: items[0]?.file_name || form.file_name || '-',
+          items,
+          quantity: items.reduce((s, it) => s + Number(it.quantity || 0), 0),
+          needs_design: isAnyDesign,
+          designer_email: isAnyDesign ? fallbackDesigner : null,
+          design_price: isAnyDesign ? sumDesignPrice : 0,
+          total_price: totalPrice,
+          profit,
+          dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
+          status: form.status === 'pending' || form.status === 'awaiting_dp'
+                  ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
+                  : form.status,
+          notes: form.notes,
+          cs_email: user?.email || 'Unknown',
+        });
+        setAddMsg('✓ Pesanan berhasil diperbarui!');
+        setTimeout(() => {
+          navigate('/cs/dashboard');
+        }, 1500);
+      } catch (err) {
+        setAddMsg('Error: ' + err.message);
+      }
     }
   };
 
@@ -527,21 +678,9 @@ export const EditPesanan = () => {
   } else if (currentItem.product_name) {
     displayItems.push({ ...currentItem });
   }
-  if (isDesignOnly) {
-    displayItems.splice(0, displayItems.length, {
-      item_type: 'design_service',
-      product_name: DESIGN_ONLY_PRODUCT,
-      product_satuan: 'Layanan',
-      product_unit: 'Layanan',
-      quantity: 1,
-      harga_satuan: 0,
-      file_name: form.file_name || 'Brief desain',
-      needs_design: true,
-      designer_email: form.designer_email,
-      design_price: form.design_price,
-    });
-  }
-  const displayTotalPrice = calculateOrderTotal(displayItems);
+  const displayTotalPrice = isDesignOnly
+    ? calculateOrderTotal([], form.services)
+    : calculateOrderTotal(displayItems, []);
 
   return (
     <div className="w-full max-w-[1400px] mx-auto mb-10 pb-20 md:pb-0 space-y-6">
@@ -550,8 +689,8 @@ export const EditPesanan = () => {
           <ChevronLeft size={24} className="text-[#1A1D1B]" />
         </button>
         <div>
-          <h2 className="text-2xl font-extrabold text-[#1A1D1B]">{isDesignOnly ? 'Edit Jasa Desain' : 'Edit Pesanan'}</h2>
-          <p className="text-[#646A66] font-medium mt-1">{isDesignOnly ? 'Perbarui detail jasa desain klien' : 'Perbarui formulir detail pesanan klien'}</p>
+          <h2 className="text-2xl font-extrabold text-[#1A1D1B]">{isDesignOnly ? 'Edit Jasa / Layanan' : 'Edit Pesanan'}</h2>
+          <p className="text-[#646A66] font-medium mt-1">{isDesignOnly ? 'Perbarui detail jasa / layanan klien' : 'Perbarui formulir detail pesanan klien'}</p>
         </div>
       </div>
 
@@ -580,7 +719,7 @@ export const EditPesanan = () => {
                   onClick={() => handleOrderTypeChange('design_only')}
                   className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all ${isDesignOnly ? 'bg-white text-[#1A1D1B] shadow-sm' : 'text-slate-500 hover:text-[#1A1D1B]'}`}
                 >
-                  Jasa Desain
+                  Jasa / Layanan
                 </button>
               </div>
               <p className="text-xs font-semibold text-slate-400">
@@ -589,38 +728,110 @@ export const EditPesanan = () => {
             </div>
 
             {isDesignOnly ? (
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/60 p-5 mb-6">
-                <p className="text-[11px] font-extrabold text-rose-700 uppercase tracking-widest mb-4">Edit Jasa Desain</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 mb-6">
+                <p className="text-[11px] font-extrabold text-[#607d6e] uppercase tracking-widest mb-4">Editor Jasa / Layanan</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Desainer *</label>
+                    <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Jenis Jasa *</label>
                     <select
-                      value={form.designer_email}
-                      onChange={e => setForm(f => ({ ...f, designer_email: e.target.value }))}
-                      required={isDesignOnly}
-                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-rose-500 outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
+                      value={currentService.service_type}
+                      onChange={e => setCurrentService(s => ({ ...s, service_type: e.target.value, custom_service_type: '' }))}
+                      className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
                     >
-                      <option value="">-- Pilih Desainer --</option>
-                      {designers.map(d => (
-                        <option key={d.id} value={d.email}>{d.email}</option>
-                      ))}
+                      <option value="Jasa Desain">Jasa Desain</option>
+                      <option value="Jasa Lipat Press">Jasa Lipat Press</option>
+                      <option value="Jasa Pasang Kayu">Jasa Pasang Kayu</option>
+                      <option value="Jasa Cutting">Jasa Cutting</option>
+                      <option value="Lainnya">Lainnya (Tulis Manual)</option>
                     </select>
                   </div>
-                  <FormField
-                    label="Harga Jasa Desain *"
-                    isPrice
-                    placeholder="Masukkan harga"
-                    value={form.design_price}
-                    onChange={v => setForm(f => ({ ...f, design_price: v }))}
-                    required={isDesignOnly}
-                  />
-                  <FormField
-                    label="Nama File / Brief"
-                    placeholder="Misal: logo_baru, feed IG, revisi brosur"
-                    value={form.file_name}
-                    onChange={v => setForm(f => ({ ...f, file_name: v }))}
-                  />
+                  {currentService.service_type === 'Lainnya' && (
+                    <FormField
+                      label="Nama Jasa Lainnya *"
+                      placeholder="Misal: Jasa Laminating"
+                      value={currentService.custom_service_type}
+                      onChange={v => setCurrentService(s => ({ ...s, custom_service_type: v }))}
+                    />
+                  )}
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                  {currentService.service_type === 'Jasa Desain' ? (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Desainer *</label>
+                        <select
+                          value={currentService.designer_email}
+                          onChange={e => setCurrentService(s => ({ ...s, designer_email: e.target.value }))}
+                          className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
+                        >
+                          <option value="">-- Pilih Desainer --</option>
+                          {designers.map(d => (
+                            <option key={d.id} value={d.email}>{d.email}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <FormField
+                        label="Harga Jasa Desain *"
+                        isPrice
+                        placeholder="Masukkan harga"
+                        value={currentService.harga_jasa}
+                        onChange={v => setCurrentService(s => ({ ...s, harga_jasa: v }))}
+                      />
+                      <FormField
+                        label="Nama File / Brief"
+                        placeholder="Misal: logo_baru, feed IG, revisi brosur"
+                        value={currentService.file_name}
+                        onChange={v => setCurrentService(s => ({ ...s, file_name: v }))}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <FormField
+                        label={`Harga ${currentService.service_type === 'Lainnya' ? (currentService.custom_service_type || 'Jasa') : currentService.service_type} *`}
+                        isPrice
+                        placeholder="Masukkan harga"
+                        value={currentService.harga_jasa}
+                        onChange={v => setCurrentService(s => ({ ...s, harga_jasa: v }))}
+                      />
+                      <FormField
+                        label="Nama File"
+                        placeholder="Misal: file_cetak.pdf, file_potong.cdr"
+                        value={currentService.file_name}
+                        onChange={v => setCurrentService(s => ({ ...s, file_name: v }))}
+                      />
+                    </>
+                  )}
+                </div>
+
+                <div className="mb-4 flex items-center gap-3">
+                  <button type="button" onClick={addCurrentService} className="px-4 py-2 bg-[#607d6e] text-white rounded-xl font-bold">
+                    {serviceEditingIndex !== null ? 'Simpan Edit Jasa' : 'Tambah Jasa'}
+                  </button>
+                  <div className="text-sm text-slate-500">
+                    Gunakan form di atas untuk {serviceEditingIndex !== null ? 'mengubah jasa ini' : 'menambahkan jasa ke pesanan'}.
+                  </div>
+                </div>
+
+                {form.services && form.services.length > 0 && (
+                  <div className="mb-6 bg-white border border-slate-200 rounded-xl p-4">
+                    <p className="font-bold text-sm mb-3">Daftar Jasa</p>
+                    <div className="space-y-2">
+                      {form.services.map((svc, idx) => (
+                        <div key={idx} className={serviceEditingIndex === idx ? "flex items-center justify-between opacity-50 pointer-events-none" : "flex items-center justify-between"}>
+                          <div>
+                            <div className="font-semibold">{svc.product_name}</div>
+                            <div className="text-xs text-slate-400">{svc.service_type === 'Jasa Desain' && svc.designer_email ? `Desainer: ${svc.designer_email}` : ''}</div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <div className="font-bold">Rp {Number(svc.harga_jasa || 0).toLocaleString('id-ID')}</div>
+                            <button type="button" onClick={() => editService(idx)} className="text-sm text-blue-600 font-bold">Edit</button>
+                            <button type="button" onClick={() => removeService(idx)} className="text-sm text-red-600 font-bold">Hapus</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
             <>
@@ -845,8 +1056,25 @@ export const EditPesanan = () => {
                   <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 text-[12px] font-medium text-slate-600 space-y-2.5 shadow-sm">
                     <p className="font-extrabold text-[#1A1D1B] text-[11px] uppercase tracking-widest mb-1 border-b border-slate-100 pb-2">Rincian Perhitungan</p>
 
-                    {/* Jika ada multiple items, tampilkan per-item breakdown */}
-                    {displayItems.length > 0 ? (
+                    {isDesignOnly && form.services.length > 0 ? (
+                      <div className="space-y-2">
+                        {form.services.map((svc, i) => (
+                          <div key={i} className="flex justify-between items-center text-slate-500">
+                            <div>
+                              <div className="font-semibold text-slate-700">{i + 1}. {svc.product_name}</div>
+                              <div className="text-xs">
+                                {svc.service_type === 'Jasa Desain' && svc.designer_email ? `Desainer: ${svc.designer_email}` : ''}
+                              </div>
+                            </div>
+                            <div className="font-bold text-slate-700">Rp {Number(svc.harga_jasa || 0).toLocaleString('id-ID')}</div>
+                          </div>
+                        ))}
+                        <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                          <span>Total Keseluruhan</span>
+                          <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                        </div>
+                      </div>
+                    ) : !isDesignOnly && displayItems.length > 0 ? (
                       <div className="space-y-2">
                         {displayItems.filter(it => !isDesignServiceItem(it)).map((it, i) => {
                           const p = Number(it.panjang) || 0;
