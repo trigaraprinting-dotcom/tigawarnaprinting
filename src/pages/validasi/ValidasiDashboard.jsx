@@ -9,6 +9,7 @@ import {
   ClipboardCheck, CheckCircle2, XCircle, LayoutDashboard, AlertCircle, FileSearch
 } from 'lucide-react';
 import clsx from 'clsx';
+import { isPaidOff } from '../../utils/number';
 
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -283,7 +284,7 @@ export const ValidasiDashboard = () => {
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
                             <div className="scale-90 origin-left"><StatusBadge status={order.status} /></div>
-                            <div className="scale-90 origin-left"><PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} /></div>
+                            <div className="scale-90 origin-left"><PaymentStatusBadge isPaid={isPaidOff(order.total_price, order.dp_amount)} /></div>
                           </div>
                         </td>
                         <td className="px-6 py-4 font-extrabold text-[#1A1D1B] text-[13px]">{formatRupiah(order.total_price)}</td>
@@ -413,7 +414,7 @@ export const ValidasiDashboard = () => {
             {/* Dual status badges */}
             <div className="flex items-center gap-2 flex-wrap">
               <StatusBadge status={selectedOrder.status} />
-              <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />
+              <PaymentStatusBadge isPaid={isPaidOff(selectedOrder.total_price, selectedOrder.dp_amount)} />
             </div>
 
             <div className="grid grid-cols-2 gap-4">

@@ -5,6 +5,7 @@ import { useOrdersSnapshot } from '../../hooks/useOrders';
 import { StatusBadge, PaymentStatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { PrintInvoice } from '../../components/PrintInvoice';
+import { parseNumber, getRemainingBill, isPaidOff } from '../../utils/number';
 import { useAuth } from '../../contexts/AuthContext';
 import { doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
@@ -104,7 +105,7 @@ export const CSDashboard = () => {
     }
 
     let matchPayment = true;
-    const isPaid = Number(o.total_price || 0) - Number(o.dp_amount || 0) <= 0;
+    const isPaid = isPaidOff(o.total_price, o.dp_amount);
     if (filterPayment === 'lunas') {
       matchPayment = isPaid;
     } else if (filterPayment === 'belum_lunas') {
@@ -318,7 +319,7 @@ export const CSDashboard = () => {
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1 items-start scale-90 origin-left">
                             <StatusBadge status={order.status} size="sm" />
-                            <PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} size="sm" />
+                            <PaymentStatusBadge isPaid={isPaidOff(order.total_price, order.dp_amount)} size="sm" />
                           </div>
                         </td>
                         <td className="px-6 py-4">
@@ -479,9 +480,9 @@ export const CSDashboard = () => {
                 ['Tanggal Masuk', formatDate(selectedOrder.created_at)],
                 ['Total Biaya', formatRupiah(selectedOrder.total_price)],
                 ['DP Kasir', selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'],
-                ['Sisa Tagihan', formatRupiah(Math.max(0, Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0)))],
+                ['Sisa Tagihan', formatRupiah(getRemainingBill(selectedOrder.total_price, selectedOrder.dp_amount))],
                 ['Status Produksi', <StatusBadge status={selectedOrder.status} />],
-                ['Status Pembayaran', <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />],
+                ['Status Pembayaran', <PaymentStatusBadge isPaid={isPaidOff(selectedOrder.total_price, selectedOrder.dp_amount)} />],
               ].map(([label, val]) => (
                 <div key={label} className="bg-slate-50 rounded-xl p-3">
                   <p className="text-[10px] font-bold text-[#646A66] uppercase tracking-wider mb-0.5">{label}</p>

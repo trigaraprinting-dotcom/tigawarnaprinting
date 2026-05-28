@@ -5,6 +5,7 @@ import { Modal } from '../../components/Modal';
 import { Search, Filter, ChevronLeft, ChevronRight, Eye, RefreshCw, Inbox } from 'lucide-react';
 import { seedDummyData } from '../../utils/seedDummyData';
 import { useAuth } from '../../contexts/AuthContext';
+import { getRemainingBill, isPaidOff } from '../../utils/number';
 
 const STATUS_FLOW = {
   pending:      { next: 'validated',    label: 'Validasi Pesanan' },
@@ -71,7 +72,7 @@ export const PesananPage = () => {
       else if (filterStatus === 'done') matchStatus = o.status === 'done';
       else if (filterStatus === 'rejected') matchStatus = o.status === 'rejected';
 
-      const sisa = Number(o.total_price || 0) - Number(o.dp_amount || 0);
+      const sisa = getRemainingBill(o.total_price, o.dp_amount);
       let matchPayment = true;
       if (filterPayment === 'lunas') matchPayment = sisa <= 0;
       else if (filterPayment === 'belum') matchPayment = sisa > 0;
@@ -207,7 +208,7 @@ export const PesananPage = () => {
                     <td className="px-6 py-4 text-[#646A66] font-medium">{formatDate(order.created_at)}</td>
                     <td className="px-6 py-4 text-[#646A66] font-medium">{formatDate(order.paid_at || order.updated_at)}</td>
                     <td className="px-6 py-4"><StatusBadge status={order.status} /></td>
-                    <td className="px-6 py-4"><PaymentStatusBadge isPaid={Number(order.total_price || 0) - Number(order.dp_amount || 0) <= 0} /></td>
+                    <td className="px-6 py-4"><PaymentStatusBadge isPaid={isPaidOff(order.total_price, order.dp_amount)} /></td>
                     <td className="px-6 py-4">
                       <button
                         onClick={() => setSelectedOrder(order)}
@@ -257,7 +258,7 @@ export const PesananPage = () => {
             {/* Status dual badges */}
             <div className="flex items-center gap-2 flex-wrap">
               <StatusBadge status={selectedOrder.status} />
-              <PaymentStatusBadge isPaid={Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0) <= 0} />
+              <PaymentStatusBadge isPaid={isPaidOff(selectedOrder.total_price, selectedOrder.dp_amount)} />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -266,7 +267,7 @@ export const PesananPage = () => {
               <InfoRow label="No. HP" value={selectedOrder.customer_phone || '-'} />
               <InfoRow label="Total Harga" value={formatRupiah(selectedOrder.total_price)} highlight />
               <InfoRow label="DP" value={selectedOrder.dp_amount ? formatRupiah(selectedOrder.dp_amount) : 'Belum ada'} />
-              <InfoRow label="Sisa" value={formatRupiah(Math.max(0, Number(selectedOrder.total_price || 0) - Number(selectedOrder.dp_amount || 0)))} />
+              <InfoRow label="Sisa" value={formatRupiah(getRemainingBill(selectedOrder.total_price, selectedOrder.dp_amount))} />
               <InfoRow label="Tanggal Masuk" value={formatDate(selectedOrder.created_at)} />
               <InfoRow label="Tanggal Selesai" value={formatDate(selectedOrder.paid_at)} />
               {isAdmin && <InfoRow label="Profit" value={selectedOrder.profit ? formatRupiah(selectedOrder.profit) : '-'} />}

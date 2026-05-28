@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
 import { db } from '../../firebase/firebaseConfig';
 import { collection, limit, onSnapshot, orderBy, query, doc, updateDoc } from 'firebase/firestore';
-import { Users, Activity, Clock, CheckCircle2, PackageCheck, Paintbrush, Layers, Trash2, ChevronLeft, ChevronRight, Scissors, Ruler } from 'lucide-react';
+import { Users, Activity, Clock, CheckCircle2, PackageCheck, Paintbrush, Layers, Trash2, ChevronLeft, ChevronRight, Scissors, Ruler, Wallet } from 'lucide-react';
 
 const formatDateTime = (ts) => {
   if (!ts) return '-';
@@ -249,6 +249,91 @@ export const KinerjaPekerjaPage = () => {
     return Object.values(cMap).sort((a, b) => b.total_fee - a.total_fee);
   }, [orders, filterStart, filterEnd]);
 
+  // Kasir workers
+  const kasirWorkers = useMemo(() => {
+    const kMap = {};
+
+    const startDate = filterStart ? new Date(`${filterStart}T00:00:00`) : null;
+    const endDate = filterEnd ? new Date(`${filterEnd}T23:59:59.999`) : null;
+
+    orders.forEach((o) => {
+      // 1. DP Payment
+      if (o.dp_confirmed_by && o.dp_confirmed_at) {
+        const dpDate = parseTimestamp(o.dp_confirmed_at);
+        const inDateRange = (!startDate || (dpDate && dpDate >= startDate)) && 
+                            (!endDate || (dpDate && dpDate <= endDate));
+        if (inDateRange) {
+          const email = o.dp_confirmed_by;
+          if (!kMap[email]) {
+            kMap[email] = {
+              email,
+              role: 'kasir',
+              total_received: 0,
+              total_dp: 0,
+              total_final: 0,
+              tx_count: 0,
+              items: []
+            };
+          }
+          const amount = Number(o.dp_amount || 0);
+          kMap[email].total_dp += amount;
+          kMap[email].total_received += amount;
+          kMap[email].tx_count += 1;
+          kMap[email].items.push({
+            invoice_number: o.invoice_number || '-',
+            customer_name: o.customer_name || 'Umum',
+            product_name: o.items && o.items.length > 0 ? o.items.map(it => it.product_name).join(', ') : (o.product_name || '-'),
+            type: 'DP (Uang Muka)',
+            amount,
+            payment_type: o.dp_payment_type || 'TRF',
+            date: dpDate
+          });
+        }
+      }
+
+      // 2. Pelunasan Payment
+      if (o.paid_by && o.paid_at) {
+        const paidDate = parseTimestamp(o.paid_at);
+        const inDateRange = (!startDate || (paidDate && paidDate >= startDate)) && 
+                            (!endDate || (paidDate && paidDate <= endDate));
+        if (inDateRange) {
+          const email = o.paid_by;
+          if (!kMap[email]) {
+            kMap[email] = {
+              email,
+              role: 'kasir',
+              total_received: 0,
+              total_dp: 0,
+              total_final: 0,
+              tx_count: 0,
+              items: []
+            };
+          }
+          const sisa = Math.max(0, Number(o.total_price || 0) - Number(o.dp_amount || 0));
+          kMap[email].total_final += sisa;
+          kMap[email].total_received += sisa;
+          kMap[email].tx_count += 1;
+          kMap[email].items.push({
+            invoice_number: o.invoice_number || '-',
+            customer_name: o.customer_name || 'Umum',
+            product_name: o.items && o.items.length > 0 ? o.items.map(it => it.product_name).join(', ') : (o.product_name || '-'),
+            type: 'Pelunasan Akhir',
+            amount: sisa,
+            payment_type: o.final_payment_type === '-' ? (o.dp_payment_type || 'TRF') : (o.final_payment_type || 'TRF'),
+            date: paidDate
+          });
+        }
+      }
+    });
+
+    // Sort items chronologically for each cashier
+    Object.values(kMap).forEach(w => {
+      w.items.sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
+    });
+
+    return Object.values(kMap).sort((a, b) => b.total_received - a.total_received);
+  }, [orders, filterStart, filterEnd]);
+
   const allWorkers = useMemo(() => {
     const map = {};
     users.forEach(u => {
@@ -308,18 +393,23 @@ export const KinerjaPekerjaPage = () => {
       if (cuttingWorkers.length > 0 && (!selectedEmail || !cuttingWorkers.some(w => w.email === selectedEmail))) {
         setSelectedEmail(cuttingWorkers[0].email);
       } else if (cuttingWorkers.length === 0) setSelectedEmail(null);
+    } else if (activeTab === 'kasir') {
+      if (kasirWorkers.length > 0 && (!selectedEmail || !kasirWorkers.some(w => w.email === selectedEmail))) {
+        setSelectedEmail(kasirWorkers[0].email);
+      } else if (kasirWorkers.length === 0) setSelectedEmail(null);
     }
-  }, [activeTab, prodWorkers, desWorkers, cuttingWorkers, selectedEmail]);
+  }, [activeTab, prodWorkers, desWorkers, cuttingWorkers, kasirWorkers, selectedEmail]);
 
   const selectedWorker = useMemo(() => {
     if (!selectedEmail) return null;
     if (activeTab === 'produksi') return prodWorkers.find(w => w.email === selectedEmail);
     if (activeTab === 'desainer') return desWorkers.find(w => w.email === selectedEmail);
+    if (activeTab === 'kasir') return kasirWorkers.find(w => w.email === selectedEmail) || null;
     return cuttingWorkers.find(w => w.email === selectedEmail) || null;
-  }, [activeTab, prodWorkers, desWorkers, cuttingWorkers, selectedEmail]);
+  }, [activeTab, prodWorkers, desWorkers, cuttingWorkers, kasirWorkers, selectedEmail]);
 
   const selectedWorkerLogs = useMemo(() => {
-    if (!selectedEmail || activeTab === 'desainer') return [];
+    if (!selectedEmail || activeTab === 'desainer' || activeTab === 'kasir') return [];
     const base = productionLogs.filter((l) => l.user_email === selectedEmail && !l.isHidden);
     if (actionFilter === 'all') return base;
     return base.filter((l) => l.action === actionFilter);
@@ -400,6 +490,13 @@ export const KinerjaPekerjaPage = () => {
                 >
                   <Scissors size={14} className={activeTab === 'cutting' ? 'text-purple-500' : ''}/>
                   Cutting
+                </button>
+                <button
+                  onClick={() => { setActiveTab('kasir'); setSelectedEmail(null); }}
+                  className={['flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-extrabold transition-all', activeTab === 'kasir' ? 'bg-white text-[#1A1D1B] shadow-sm' : 'text-slate-400 hover:text-slate-600'].join(' ')}
+                >
+                  <Wallet size={14} className={activeTab === 'kasir' ? 'text-[#C29656]' : ''}/>
+                  Kasir
                 </button>
               </div>
 
@@ -482,6 +579,31 @@ export const KinerjaPekerjaPage = () => {
                               <div className="min-w-0">
                                 <p className="font-extrabold text-[13px] text-[#1A1D1B] truncate">{w.email.split('@')[0]}</p>
                                 <p className="text-[10px] font-bold text-orange-500 mt-0.5">{w.total_lembar} Lembar • {formatRupiah(w.total_fee)}</p>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {/* KASIR TAB LIST */}
+                {activeTab === 'kasir' && (
+                  <div className="space-y-3">
+                    {kasirWorkers.length === 0 ? (
+                      <p className="text-[#646A66] font-semibold text-center py-8">Belum ada data kasir pada periode ini.</p>
+                    ) : (
+                      kasirWorkers.map((w, idx) => {
+                        const isActive = w.email === selectedEmail;
+                        return (
+                          <button key={w.email} type="button" onClick={() => setSelectedEmail(w.email)}
+                            className={['w-full text-left rounded-2xl p-4 border transition-all', isActive ? 'bg-[#FAF5ED] border-[#C29656]/30' : 'bg-white border-slate-100 hover:bg-slate-50'].join(' ')}>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-black text-slate-500 bg-slate-50 px-2 py-1 rounded-lg">#{idx+1}</span>
+                              <div className="min-w-0 flex-1">
+                                <p className="font-extrabold text-[13px] text-[#1A1D1B] truncate">{w.email.split('@')[0]}</p>
+                                <p className="text-[10px] font-bold text-[#C29656] mt-0.5">{w.tx_count} Transaksi • {formatRupiah(w.total_received)}</p>
                               </div>
                             </div>
                           </button>
@@ -623,7 +745,7 @@ export const KinerjaPekerjaPage = () => {
                   <div className="text-center text-[#646A66] font-semibold py-12 bg-slate-50 rounded-2xl border border-slate-100">Pilih pekerja di kolom kiri.</div>
                 )}
               </div>
-            ) : (
+            ) : activeTab === 'desainer' ? (
               // DETAIL DESAINER
               <div className="bg-white rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.04)] p-5">
                 <div className="flex items-start justify-between gap-4 mb-6">
@@ -676,14 +798,88 @@ export const KinerjaPekerjaPage = () => {
                   </div>
                 )}
               </div>
-            )}
+            ) : activeTab === 'kasir' ? (
+              // DETAIL KASIR
+              <div className="bg-white rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.04)] p-5">
+                <div className="flex items-start justify-between gap-4 mb-6">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-[#1A1D1B] flex items-center gap-2">
+                      <Wallet size={20} className="text-[#C29656]" />
+                      Penerimaan Kas: {selectedWorker ? selectedWorker.email.split('@')[0] : 'Pilih Kasir'}
+                    </h3>
+                    <p className="text-xs font-semibold text-slate-500 mt-1">
+                      Rincian uang masuk (DP + Pelunasan) dalam periode terpilih.
+                    </p>
+                  </div>
+                </div>
+
+                {selectedWorker ? (
+                  <>
+                    {/* Summary Cards */}
+                    <div className="grid grid-cols-3 gap-3 mb-6">
+                      <div className="bg-[#FAF5ED] rounded-xl p-4 border border-[#C29656]/20">
+                        <p className="text-[10px] font-bold text-[#C29656] uppercase tracking-widest mb-1">Total Diterima</p>
+                        <p className="text-xl font-extrabold text-[#1A1D1B]">{formatRupiah(selectedWorker.total_received)}</p>
+                        <p className="text-[10px] font-semibold text-[#C29656]/80 mt-1">{selectedWorker.tx_count} transaksi</p>
+                      </div>
+                      <div className="bg-amber-50 rounded-xl p-4 border border-amber-100">
+                        <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest mb-1">DP Terkumpul</p>
+                        <p className="text-xl font-extrabold text-[#1A1D1B]">{formatRupiah(selectedWorker.total_dp)}</p>
+                        <p className="text-[10px] font-semibold text-amber-500/80 mt-1">Uang Muka</p>
+                      </div>
+                      <div className="bg-indigo-50 rounded-xl p-4 border border-indigo-100">
+                        <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1">Pelunasan</p>
+                        <p className="text-xl font-extrabold text-[#1A1D1B]">{formatRupiah(selectedWorker.total_final)}</p>
+                        <p className="text-[10px] font-semibold text-indigo-500/80 mt-1">Pembayaran Akhir</p>
+                      </div>
+                    </div>
+
+                    {/* Transaction Table */}
+                    <h4 className="text-sm font-extrabold text-[#1A1D1B] mb-3 flex items-center gap-2">
+                      <Activity size={15} className="text-[#C29656]"/> Rincian Transaksi
+                    </h4>
+                    <div className="bg-slate-50 rounded-2xl overflow-hidden border border-slate-100">
+                      <table className="w-full text-sm">
+                        <thead><tr className="border-b border-slate-200">
+                          <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Invoice</th>
+                          <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Klien</th>
+                          <th className="text-left px-4 py-3 text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Tipe</th>
+                          <th className="text-center px-4 py-3 text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Metode</th>
+                          <th className="text-right px-4 py-3 text-[10px] font-extrabold text-[#646A66] uppercase tracking-wider">Nominal</th>
+                        </tr></thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(selectedWorker.items || []).map((it, i) => (
+                            <tr key={i} className="bg-white hover:bg-slate-50/50 transition-colors">
+                              <td className="px-4 py-3 font-bold text-[11px] text-[#646A66]">{it.invoice_number}</td>
+                              <td className="px-4 py-3 font-semibold text-[#1A1D1B] max-w-[120px] truncate">{it.customer_name}</td>
+                              <td className="px-4 py-3">
+                                <span className={['inline-block text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded', it.type === 'DP (Uang Muka)' ? 'bg-amber-50 text-amber-600 border border-amber-100' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'].join(' ')}>
+                                  {it.type === 'DP (Uang Muka)' ? 'DP' : 'Lunas'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-center">
+                                <span className="text-[10px] font-extrabold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{it.payment_type}</span>
+                              </td>
+                              <td className="px-4 py-3 text-right font-extrabold text-[#1A1D1B]">{formatRupiah(it.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center text-[#646A66] font-semibold py-12 bg-slate-50 rounded-2xl border border-slate-100">
+                    Pilih kasir di kolom kiri untuk melihat detail penerimaan.
+                  </div>
+                )}
+              </div>
+            ) : null}
 
           </div>
         </div>
       )}
 
-      {/* SEMUA PERAN OVERVIEW SECTION */}
-      {!isLoading && allWorkers.length > 0 && (
+      {/* {!isLoading && allWorkers.length > 0 && (
         <div className="mt-8">
           <div className="mb-4">
             <h2 className="text-xl font-extrabold text-[#1A1D1B] flex items-center gap-2">
@@ -721,7 +917,7 @@ export const KinerjaPekerjaPage = () => {
             ))}
           </div>
         </div>
-      )}
+      )} */}
 
       {/* Timeline Aktivitas (Hanya untuk Produksi) ditaruh di bawah Semua Peran */}
       {!isLoading && activeTab === 'produksi' && (

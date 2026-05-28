@@ -10,6 +10,7 @@ import {
   CreditCard, CheckCircle2, PackageCheck, Printer, Wallet, DollarSign, Receipt
 } from 'lucide-react';
 import clsx from 'clsx';
+import { parseNumber, getRemainingBill as calcRemainingBill, isPaidOff } from '../../utils/number';
 
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -21,10 +22,10 @@ const formatDate = (ts) => {
 };
 
 const getRawRemainingBill = (order) =>
-  Math.max(0, Number(order.total_price || 0) - Number(order.dp_amount || 0));
+  calcRemainingBill(order.total_price, order.dp_amount);
 
 const isOrderPaid = (order) =>
-  order.status === 'done' || !!order.paid_at || getRawRemainingBill(order) <= 0;
+  order.status === 'done' || !!order.paid_at || isPaidOff(order.total_price, order.dp_amount);
 
 const getRemainingBill = (order) =>
   isOrderPaid(order) ? 0 : getRawRemainingBill(order);
@@ -73,9 +74,9 @@ export const KasirDashboard = () => {
   const doneOrders = orders.filter(o => o.status === 'done');
   const inProgressOrders = orders.filter(o => !['awaiting_dp', 'ready', 'done'].includes(o.status));
 
-  const totalDP = awaitingDp.reduce((s, o) => s + Number(o.dp_amount || o.total_price * 0.5 || 0), 0);
+  const totalDP = awaitingDp.reduce((s, o) => s + (parseNumber(o.dp_amount) || parseNumber(o.total_price) * 0.5 || 0), 0);
   const totalPelunasan = readyPelunasan.reduce((s, o) => s + getRemainingBill(o), 0);
-  const totalPendapatan = doneOrders.reduce((s, o) => s + Number(o.total_price || 0), 0);
+  const totalPendapatan = doneOrders.reduce((s, o) => s + parseNumber(o.total_price), 0);
 
   // Progress logic
   const totalTasks = awaitingDp.length + readyPelunasan.length + doneOrders.length;
@@ -160,6 +161,7 @@ export const KasirDashboard = () => {
       final_payment_type: sisa <= 0 ? '-' : tipeBayar,
       final_amount_received: received,
       final_change_amount: change,
+      paid_by: user?.email || 'Unknown',
     });
 
     setSelectedOrderLunas(null);
@@ -247,7 +249,7 @@ export const KasirDashboard = () => {
                    return (
                      <div key={o.id} className="min-w-[280px] max-w-[280px] bg-white rounded-2xl p-5 shadow-[0_4px_20px_rgb(0,0,0,0.04)] border border-slate-100 snap-start flex flex-col group hover:border-[#C29656]/40 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer relative overflow-hidden" 
                           onClick={() => {
-                            if (isDP) { setSelectedOrderDP(o); setDpInput(Math.round(o.dp_amount || o.total_price * 0.5)); }
+                            if (isDP) { setSelectedOrderDP(o); setDpInput(Math.round(parseNumber(o.dp_amount) || parseNumber(o.total_price) * 0.5)); }
                             else { setSelectedOrderLunas(o); }
                           }}>
                         <div className={clsx("absolute top-0 left-0 w-full h-[5px] transition-colors", isDP ? "bg-amber-400" : "bg-indigo-400")}></div>

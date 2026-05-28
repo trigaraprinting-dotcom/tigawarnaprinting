@@ -52,6 +52,7 @@ export const Sidebar = () => {
     ],
     kasir: [
       { path: '/kasir/dashboard',    icon: Receipt,         label: 'Dashboard'   },
+      { path: '/kasir/performa',     icon: Activity,        label: 'Performa Saya' },
       { path: '/kasir/pesanan',      icon: ListOrdered,     label: 'Pesanan'     },
     ],
     petugas_produksi: [

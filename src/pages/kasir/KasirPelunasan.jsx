@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { CheckCircle2, PackageCheck } from 'lucide-react';
+import { getRemainingBill } from '../../utils/number';
 
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -69,8 +70,8 @@ export const KasirPelunasan = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {ordersReady.map((order, idx) => {
-                  const sisaTagihan = order.total_price - (order.dp_amount || 0);
+                  {ordersReady.map((order, idx) => {
+                    const sisaTagihan = getRemainingBill(order.total_price, order.dp_amount);
                   return (
                     <tr key={order.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="px-6 py-4 text-[#646A66] font-semibold">{idx + 1}</td>
@@ -106,7 +107,7 @@ export const KasirPelunasan = () => {
             <div className="bg-slate-50 rounded-xl p-4 text-center">
               <p className="text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Total Sisa Tagihan</p>
               <p className="text-3xl font-black text-red-600">
-                {formatRupiah(selectedOrder.total_price - (selectedOrder.dp_amount || 0))}
+                {formatRupiah(getRemainingBill(selectedOrder.total_price, selectedOrder.dp_amount))}
               </p>
             </div>
             

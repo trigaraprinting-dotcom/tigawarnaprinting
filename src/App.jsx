@@ -24,6 +24,7 @@ import { ValidasiDashboard }  from './pages/validasi/ValidasiDashboard';
 import { ClientValidasiPage } from './pages/validasi/ClientValidasiPage';
 import { DesainerDashboard }  from './pages/desainer/DesainerDashboard';
 import { KasirDashboard }     from './pages/kasir/KasirDashboard';
+import { KasirPerforma }      from './pages/kasir/KasirPerforma';
 import { ProduksiDashboard }  from './pages/produksi/ProduksiDashboard';
 import { ProsesProduksi }     from './pages/produksi/ProsesProduksi';
 
@@ -107,6 +108,7 @@ function App() {
               {/* ── Kasir ── */}
               <Route path="kasir" element={<ProtectedRoute allowedRoles={['kasir', 'admin']} />}>
                 <Route path="dashboard" element={<KasirDashboard />} />
+                <Route path="performa"  element={<KasirPerforma />} />
                 <Route path="pesanan"   element={<PesananPage />} />
               </Route>
 

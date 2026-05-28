@@ -1,4 +1,5 @@
 import React from 'react';
+import { parseNumber, getRemainingBill } from '../utils/number';
 
 const formatRupiah = (val) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
@@ -33,10 +34,10 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   const jam     = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const isDone   = orderToPrint.status === 'done';
-  const hasDP    = Number(orderToPrint.dp_amount || 0) > 0;
-  const total    = Number(orderToPrint.total_price || 0);
-  const dp       = Number(orderToPrint.dp_amount || 0);
-  const sisa     = total - dp;
+  const hasDP    = parseNumber(orderToPrint.dp_amount) > 0;
+  const total    = parseNumber(orderToPrint.total_price);
+  const dp       = parseNumber(orderToPrint.dp_amount);
+  const sisa     = getRemainingBill(total, dp);
   const printTotal   = total - Number(orderToPrint.design_price || 0);
   const unitPrice    = Math.round(printTotal / Math.max(1, orderToPrint.quantity || 1));
   const isDesignOnlyOrder = orderToPrint.order_type === 'design_only';

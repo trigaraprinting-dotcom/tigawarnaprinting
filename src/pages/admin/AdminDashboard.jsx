@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { doc, runTransaction, updateDoc, getDocs } from 'firebase/firestore';
+import { parseNumber } from '../../utils/number';
 
 // ─── Helpers ────────────────────────────────────────────────────
 const formatRupiah = (val) => {
@@ -391,6 +392,58 @@ export const AdminDashboard = () => {
         }
       }
       setSeedMsg(`Berhasil memperbaiki ${fixed} pesanan!`);
+      setTimeout(() => setSeedMsg(''), 5000);
+    } catch (e) {
+      console.error(e);
+      setSeedMsg('Gagal: ' + e.message);
+    }
+    setSeeding(false);
+  };
+
+  const handleFixNumericFields = async () => {
+    if (!window.confirm("Yakin ingin memperbaiki field numerik di koleksi orders? (mis. 'total_price', 'dp_amount')")) return;
+    setSeeding(true);
+    setSeedMsg('Memperbaiki field numerik...');
+    try {
+      let fixed = 0;
+      const numericFields = [
+        'total_price', 'dp_amount', 'dp_amount_received', 'final_amount_received',
+        'design_price', 'dp_change_amount', 'final_change_amount',
+        'ongkos_potong', 'harga_pasang_kayu', 'harga_lipat_press'
+      ];
+
+      let markedDone = 0;
+      for (const o of orders) {
+        const updates = {};
+        numericFields.forEach((f) => {
+          const raw = o[f];
+          const parsed = parseNumber(raw);
+          const needsUpdate = (typeof raw !== 'number') || (Number(raw) !== parsed && !(raw === undefined && parsed === 0));
+          if (needsUpdate) updates[f] = parsed;
+        });
+
+        // Jika setelah normalisasi sisa tagihan = 0, dan status belum 'done', tandai done
+        const total = parseNumber(o.total_price);
+        const dp = parseNumber(o.dp_amount);
+        const remaining = Math.max(0, total - dp);
+        if (remaining <= 0 && o.status !== 'done') {
+          updates.status = 'done';
+          updates.paid_at = new Date();
+          updates.paid_by = user?.email || 'system';
+        }
+
+        if (Object.keys(updates).length > 0) {
+          try {
+            await updateDoc(doc(db, 'orders', o.id), updates);
+            fixed++;
+            if (updates.status === 'done') markedDone++;
+          } catch (e) {
+            console.error('Gagal update order', o.id, e.message || e);
+          }
+        }
+      }
+
+      setSeedMsg(`Berhasil memperbaiki ${fixed} pesanan${markedDone ? `; menandai ${markedDone} LUNAS` : ''}!`);
       setTimeout(() => setSeedMsg(''), 5000);
     } catch (e) {
       console.error(e);
@@ -794,6 +847,15 @@ export const AdminDashboard = () => {
                >
                   <RefreshCw size={14} className={seeding ? 'animate-spin' : ''} />
                   {seeding ? 'Proses...' : 'Perbaiki Invoice'}
+               </button>
+               <button 
+                 onClick={handleFixNumericFields} 
+                 disabled={seeding}
+                 className="flex items-center gap-2 bg-[#EAF4EF] text-[#347B5A] hover:bg-[#d6ebe0] px-4 py-2.5 rounded-xl font-bold text-xs transition-colors shrink-0 border border-[#347B5A]/20 disabled:opacity-50"
+                 title="Perbaiki Field Numerik di Orders"
+               >
+                 <RefreshCw size={14} className={seeding ? 'animate-spin' : ''} />
+                 {seeding ? 'Proses...' : 'Perbaiki Angka'}
                </button> */}
                {/* {<button 
                   onClick={handleClear} 
