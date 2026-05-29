@@ -34,6 +34,8 @@ const EMPTY_ORDER = {
   services: [],
   service_type: 'Jasa Desain',
   custom_service_type: '',
+  discount_type: 'nominal',
+  discount_value: '',
 };
 
 const EMPTY_ITEM = {
@@ -400,7 +402,11 @@ export const InputPesanan = () => {
         harga_lipat_press: 0,
       }));
 
-      const totalPrice = calculateOrderTotal(items, []);
+      const subtotal = calculateOrderTotal(items, []);
+      const discountVal = Number(form.discount_value) || 0;
+      const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
+      const finalDiscountAmount = Math.min(discountAmount, subtotal);
+      const totalPrice = subtotal - finalDiscountAmount;
       const isAnyDesign = items.some(it => it.needs_design);
       const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
       const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
@@ -420,6 +426,9 @@ export const InputPesanan = () => {
           needs_design: isAnyDesign,
           designer_email: isAnyDesign ? fallbackDesigner : null,
           design_price: isAnyDesign ? sumDesignPrice : 0,
+          discount_type: form.discount_type || 'nominal',
+          discount_value: Number(form.discount_value) || 0,
+          discount_amount: finalDiscountAmount,
           total_price: totalPrice,
           profit: totalPrice,
           dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
@@ -471,7 +480,11 @@ export const InputPesanan = () => {
           };
         });
 
-        const totalPrice = calculateOrderTotal(items, []);
+        const subtotal = calculateOrderTotal(items, []);
+        const discountVal = Number(form.discount_value) || 0;
+        const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
+        const finalDiscountAmount = Math.min(discountAmount, subtotal);
+        const totalPrice = subtotal - finalDiscountAmount;
 
         // estimate cost and profit by summing item costs using stored cost per unit if available
         let totalCost = 0;
@@ -507,6 +520,9 @@ export const InputPesanan = () => {
           needs_design: isAnyDesign,
           designer_email: isAnyDesign ? fallbackDesigner : null,
           design_price: isAnyDesign ? sumDesignPrice : 0,
+          discount_type: form.discount_type || 'nominal',
+          discount_value: Number(form.discount_value) || 0,
+          discount_amount: finalDiscountAmount,
           total_price: totalPrice,
           profit,
           dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
@@ -533,7 +549,11 @@ export const InputPesanan = () => {
     }
   }
   
-  const displayTotalPrice = isDesignOnly ? calculateOrderTotal([], form.services) : calculateOrderTotal(displayItems, []);
+  const subtotal = isDesignOnly ? calculateOrderTotal([], form.services) : calculateOrderTotal(displayItems, []);
+  const discountVal = Number(form.discount_value) || 0;
+  const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
+  const finalDiscountAmount = Math.min(discountAmount, subtotal);
+  const displayTotalPrice = subtotal - finalDiscountAmount;
   
   return (
     <div className="w-full max-w-[1400px] mx-auto mb-10 pb-20 md:pb-0 space-y-6">
@@ -913,7 +933,62 @@ export const InputPesanan = () => {
             </>
             )}
 
-            <div className="mt-6">
+            <div className="mt-6 space-y-6">
+
+              {/* EDITOR DISKON */}
+              <div className="bg-slate-50/50 border border-slate-100 rounded-2xl p-5 space-y-4">
+                <p className="text-[11px] font-extrabold text-[#607d6e] uppercase tracking-widest">Kalkulasi Diskon</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Tipe Diskon</label>
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+                      <button
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, discount_type: 'nominal', discount_value: '' }))}
+                        className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${form.discount_type === 'nominal' ? 'bg-[#607d6e] text-white shadow-sm' : 'text-slate-500 hover:text-[#1A1D1B]'}`}
+                      >
+                        Nominal (Rp)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, discount_type: 'percent', discount_value: '' }))}
+                        className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${form.discount_type === 'percent' ? 'bg-[#607d6e] text-white shadow-sm' : 'text-slate-500 hover:text-[#1A1D1B]'}`}
+                      >
+                        Persentase (%)
+                      </button>
+                    </div>
+                  </div>
+
+                  {form.discount_type === 'percent' ? (
+                    <FormField
+                      label="Nilai Diskon (%)"
+                      type="number"
+                      min="0"
+                      max="100"
+                      placeholder="Contoh: 10"
+                      value={form.discount_value}
+                      onChange={v => {
+                        const num = Math.min(100, Math.max(0, Number(v) || 0));
+                        setForm(f => ({ ...f, discount_value: v === '' ? '' : num }));
+                      }}
+                    />
+                  ) : (
+                    <FormField
+                      label="Nilai Diskon (Rp)"
+                      isPrice
+                      placeholder="Masukkan nominal diskon"
+                      value={form.discount_value}
+                      onChange={v => setForm(f => ({ ...f, discount_value: v }))}
+                    />
+                  )}
+                </div>
+
+                {discountAmount > subtotal && (
+                  <p className="text-xs font-semibold text-red-500">
+                    ⚠️ Jumlah diskon tidak boleh melebihi subtotal (Maksimal Rp {subtotal.toLocaleString('id-ID')})
+                  </p>
+                )}
+              </div>
 
               <div>
                 <label className="block text-xs font-bold text-[#646A66] uppercase tracking-wider mb-2">Total Harga (Otomatis)</label>
@@ -922,7 +997,7 @@ export const InputPesanan = () => {
                 </div>
 
                 {/* Rincian Perhitungan */}
-                {displayTotalPrice > 0 && (
+                {(subtotal > 0) && (
                   <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 text-[12px] font-medium text-slate-600 space-y-2.5 shadow-sm">
                     <p className="font-extrabold text-[#1A1D1B] text-[11px] uppercase tracking-widest mb-1 border-b border-slate-100 pb-2">Rincian Perhitungan</p>
 
@@ -940,9 +1015,21 @@ export const InputPesanan = () => {
                             <div className="font-bold text-slate-700">Rp {Number(svc.harga_jasa || 0).toLocaleString('id-ID')}</div>
                           </div>
                         ))}
-                        <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                          <span>Total Keseluruhan</span>
-                          <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                        <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
+                          <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
+                            <span>Subtotal</span>
+                            <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
+                          </div>
+                          {finalDiscountAmount > 0 && (
+                            <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
+                              <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
+                              <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                            <span>Total Keseluruhan</span>
+                            <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                          </div>
                         </div>
                       </div>
                     ) : !isDesignOnly && displayItems.length > 0 ? (
@@ -1067,9 +1154,21 @@ export const InputPesanan = () => {
                           return null;
                         })()}
 
-                        <div className="flex justify-between items-center pt-2.5 mt-2 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                          <span>Total Keseluruhan</span>
-                          <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                        <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
+                          <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
+                            <span>Subtotal</span>
+                            <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
+                          </div>
+                          {finalDiscountAmount > 0 && (
+                            <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
+                              <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
+                              <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                            <span>Total Keseluruhan</span>
+                            <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                          </div>
                         </div>
                       </div>
                     ) : null}

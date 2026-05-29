@@ -177,6 +177,7 @@ export const LaporanPage = () => {
     const clientMap = {};
     const statusMap = {};
     let totalOmzet = 0;
+    let totalDiscount = 0;
     let totalProfit = 0;
     let totalPesanan = accrualOrders.length;
     let selesai = 0;
@@ -184,6 +185,7 @@ export const LaporanPage = () => {
 
     accrualOrders.forEach(o => {
       totalOmzet += Number(o.total_price || 0);
+      totalDiscount += Number(o.discount_amount || 0);
       totalQuantity += Number(o.quantity || 0);
       if (o.status === 'done') selesai++;
 
@@ -243,7 +245,7 @@ export const LaporanPage = () => {
     const averageProfit = totalPesanan > 0 ? (totalProfit / totalPesanan) : 0;
     const profitMargin = totalOmzet > 0 ? ((totalProfit / totalOmzet) * 100) : 0;
 
-    return { monthlyData, topClients, statusData, totalOmzet, totalProfit, totalPesanan, selesai, averageOrderValue, averageProfit, profitMargin, totalQuantity };
+    return { monthlyData, topClients, statusData, totalOmzet, totalProfit, totalPesanan, selesai, averageOrderValue, averageProfit, profitMargin, totalQuantity, totalDiscount };
   }, [accrualOrders]);
 
   const commissionStats = useMemo(() => {
@@ -459,7 +461,7 @@ export const LaporanPage = () => {
         {activeTab === 'ikhtisar' && (
           <div className="space-y-6 animate-fade-in">
             {/* Main Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
               <DetailStatCard
                 icon={<DollarSign size={24} />}
                 label="Total Omzet Keseluruhan"
@@ -475,6 +477,14 @@ export const LaporanPage = () => {
                 sub={`Margin: ${stats.profitMargin.toFixed(1)}%`}
                 color="text-emerald-600"
                 bg="bg-emerald-50"
+              />
+              <DetailStatCard
+                icon={<Receipt size={24} />}
+                label="Total Diskon Diberikan"
+                value={formatRupiah(stats.totalDiscount)}
+                sub="Akumulasi pemotongan harga"
+                color="text-red-600"
+                bg="bg-red-50"
               />
               <DetailStatCard
                 icon={<Package size={24} />}

@@ -35,7 +35,9 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
   const isDone   = orderToPrint.status === 'done';
   const hasDP    = parseNumber(orderToPrint.dp_amount) > 0;
+  const discount = parseNumber(orderToPrint.discount_amount);
   const total    = parseNumber(orderToPrint.total_price);
+  const subtotal = total + discount;
   const dp       = parseNumber(orderToPrint.dp_amount);
   const sisa     = getRemainingBill(total, dp);
   const printTotal   = total - Number(orderToPrint.design_price || 0);
@@ -343,7 +345,13 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
 
         {/* PAYMENT */}
         <div style={{ ...S.section, fontSize: '12pt' }}>
-          <PayRow label="Subtotal" val={formatRupiah(total)} />
+          <PayRow label="Subtotal" val={formatRupiah(discount > 0 ? subtotal : total)} />
+          {discount > 0 && (
+            <PayRow
+              label={orderToPrint.discount_type === 'percent' ? `Diskon (${orderToPrint.discount_value}%)` : 'Diskon'}
+              val={`-${formatRupiah(discount)}`}
+            />
+          )}
           <PayRow label="Total"    val={formatRupiah(total)} bold />
 
           {isDone || sisa <= 0 ? (
