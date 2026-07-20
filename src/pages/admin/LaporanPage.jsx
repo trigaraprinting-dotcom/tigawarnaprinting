@@ -8,7 +8,7 @@ import {
   PieChart, Pie, Cell, Legend,
   AreaChart, Area
 } from 'recharts';
-import { FileDown, Printer, CheckCircle, TrendingUp, DollarSign, Package, Users, Activity, Receipt } from 'lucide-react';
+import { FileDown, Printer, CheckCircle, TrendingUp, DollarSign, Package, Users, Activity, Receipt, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -84,6 +84,8 @@ export const LaporanPage = () => {
     return formatInputDate(d);
   });
   const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
+  const [itemCurrentPage, setItemCurrentPage] = useState(1);
 
   useEffect(() => {
     const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(1000));
@@ -284,6 +286,72 @@ export const LaporanPage = () => {
     return Object.values(comMap).sort((a, b) => b.generated_print_fee - a.generated_print_fee);
   }, [filteredOrders]);
 
+  const itemSales = useMemo(() => {
+    const salesMap = {};
+    accrualOrders.forEach(o => {
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => {
+          const name = it.product_name || 'Tidak Diketahui';
+          const qty = Number(it.quantity || 0);
+          const hargaSatuan = Number(it.harga_satuan) || 0;
+          const p = Number(it.panjang) || 0;
+          const l = Number(it.lebar) || 0;
+          let revenue = 0;
+          if (p > 0 && l > 0) {
+            revenue = p * l * hargaSatuan * qty;
+          } else {
+            revenue = hargaSatuan * qty;
+          }
+
+          if (!salesMap[name]) {
+            salesMap[name] = { name, quantity: 0, revenue: 0, count: 0 };
+          }
+          salesMap[name].quantity += qty;
+          salesMap[name].revenue += revenue;
+          salesMap[name].count += 1;
+        });
+      } else {
+        const name = o.product_name || 'Tidak Diketahui';
+        const qty = Number(o.quantity || 0);
+        const hargaSatuan = Number(o.harga_satuan || o.product_sell_price || 0);
+        const p = Number(o.panjang) || 0;
+        const l = Number(o.lebar) || 0;
+        let revenue = 0;
+        if (p > 0 && l > 0) {
+          revenue = p * l * hargaSatuan * qty;
+        } else {
+          revenue = hargaSatuan * qty;
+        }
+
+        if (!salesMap[name]) {
+          salesMap[name] = { name, quantity: 0, revenue: 0, count: 0 };
+        }
+        salesMap[name].quantity += qty;
+        salesMap[name].revenue += revenue;
+        salesMap[name].count += 1;
+      }
+    });
+    return Object.values(salesMap).sort((a, b) => b.quantity - a.quantity);
+  }, [accrualOrders]);
+
+  const filteredItemSales = useMemo(() => {
+    if (!itemSearchQuery.trim()) return itemSales;
+    const q = itemSearchQuery.toLowerCase();
+    return itemSales.filter(it => it.name.toLowerCase().includes(q));
+  }, [itemSales, itemSearchQuery]);
+
+  const paginatedItemSales = useMemo(() => {
+    const start = (itemCurrentPage - 1) * 10;
+    return filteredItemSales.slice(start, start + 10);
+  }, [filteredItemSales, itemCurrentPage]);
+
+  const totalItemPages = Math.ceil(filteredItemSales.length / 10) || 1;
+
+  useEffect(() => {
+    setItemCurrentPage(1);
+  }, [itemSearchQuery]);
+
+
   const exportPDF = () => {
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
@@ -322,8 +390,29 @@ export const LaporanPage = () => {
       ]],
     });
 
-    // 2. Performa Operator & Komisi
+    // 2. Penjualan per Item
     let finalY = pdf.lastAutoTable.finalY || 38;
+    pdf.text('Penjualan per Item', 14, finalY + 10);
+
+    const itemSalesBody = itemSales.length === 0
+      ? [['Tidak ada data', '', '', '', '']]
+      : itemSales.map((item, i) => [
+        i + 1,
+        item.name,
+        item.quantity,
+        `${item.count} Transaksi`,
+        formatRupiah(item.revenue)
+      ]);
+
+    autoTable(pdf, {
+      ...commonStyles,
+      startY: finalY + 14,
+      head: [['No', 'Nama Produk', 'Total Kuantitas', 'Jumlah Transaksi', 'Total Omzet']],
+      body: itemSalesBody,
+    });
+
+    // 3. Performa Operator & Komisi
+    finalY = pdf.lastAutoTable.finalY || finalY + 14;
     pdf.text('Performa Operator & Komisi', 14, finalY + 10);
 
     const commBody = commissionStats.length === 0
@@ -653,6 +742,100 @@ export const LaporanPage = () => {
                 ))}
               </div>
             </div>
+
+            {/* Penjualan per Item */}
+            <div className="bg-white p-6 rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-100">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-emerald-50 text-emerald-700 rounded-xl flex items-center justify-center shrink-0">
+                    <Package size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-[#1A1D1B]">Penjualan per Item</h3>
+                    <p className="text-sm font-medium text-[#646A66]">Daftar item/produk terlaris berdasarkan kuantitas yang terjual</p>
+                  </div>
+                </div>
+
+                {/* Search Bar */}
+                <div className="relative w-full md:w-72 shrink-0">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                  <input
+                    type="text"
+                    value={itemSearchQuery}
+                    onChange={(e) => setItemSearchQuery(e.target.value)}
+                    placeholder="Cari nama produk..."
+                    className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50 outline-none focus:border-[#607d6e] focus:bg-white transition-all text-[#1A1D1B] font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-100">
+                      {['#', 'Nama Produk', 'Total Kuantitas', 'Jumlah Transaksi', 'Total Omzet'].map(h => (
+                        <th key={h} className="text-left px-6 py-4 text-[11px] font-extrabold text-[#646A66] uppercase tracking-wider">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paginatedItemSales.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="text-center py-12 text-slate-400 font-semibold bg-slate-50">
+                          {itemSearchQuery.trim() ? "Tidak ada produk yang cocok dengan pencarian Anda." : "Belum ada data penjualan produk."}
+                        </td>
+                      </tr>
+                    ) : paginatedItemSales.map((item, i) => {
+                      const rank = (itemCurrentPage - 1) * 10 + i + 1;
+                      return (
+                        <tr key={item.name} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs ${rank === 1 ? 'bg-[#C29656]/20 text-[#C29656]' : rank === 2 ? 'bg-slate-200 text-slate-600' : rank === 3 ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400'}`}>
+                              {rank}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 font-bold text-[#1A1D1B]">{item.name}</td>
+                          <td className="px-6 py-4">
+                            <span className="font-black text-[13px] bg-slate-100 text-slate-600 px-3 py-1 rounded-lg border border-slate-200">{item.quantity}</span>
+                          </td>
+                          <td className="px-6 py-4 font-semibold text-slate-500">{item.count} Transaksi</td>
+                          <td className="px-6 py-4 font-black text-[#347B5A]">{formatRupiah(item.revenue)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Controls */}
+              {filteredItemSales.length > 10 && (
+                <div className="flex items-center justify-between border-t border-slate-100 pt-5 mt-5">
+                  <p className="text-sm font-semibold text-[#646A66]">
+                    Menampilkan {(itemCurrentPage - 1) * 10 + 1}–{Math.min(itemCurrentPage * 10, filteredItemSales.length)} dari {filteredItemSales.length}
+                  </p>
+                  
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setItemCurrentPage(prev => Math.max(1, prev - 1))}
+                      disabled={itemCurrentPage === 1}
+                      className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-[#646A66] hover:bg-slate-200 disabled:opacity-40 transition-all cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span className="text-sm font-bold text-[#1A1D1B] px-2">
+                      {itemCurrentPage} / {totalItemPages}
+                    </span>
+                    <button
+                      onClick={() => setItemCurrentPage(prev => Math.min(totalItemPages, prev + 1))}
+                      disabled={itemCurrentPage === totalItemPages}
+                      className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-[#646A66] hover:bg-slate-200 disabled:opacity-40 transition-all cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -835,6 +1018,36 @@ export const LaporanPage = () => {
                 <td className="border border-black px-3 py-2">{stats.selesai} Selesai</td>
                 <td className="border border-black px-3 py-2">{formatRupiah(stats.averageProfit)}</td>
               </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mb-8">
+          <h2 className="text-base font-bold mb-2 uppercase border-b border-black pb-1">Penjualan per Item</h2>
+          <table className="w-full border-collapse border border-black text-sm mt-2">
+            <thead>
+              <tr className="bg-gray-100">
+                <th className="border border-black px-3 py-2 text-left font-bold">No</th>
+                <th className="border border-black px-3 py-2 text-left font-bold">Nama Produk</th>
+                <th className="border border-black px-3 py-2 text-center font-bold">Total Kuantitas</th>
+                <th className="border border-black px-3 py-2 text-center font-bold">Jumlah Transaksi</th>
+                <th className="border border-black px-3 py-2 text-right font-bold">Total Omzet</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itemSales.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className="border border-black px-3 py-2 text-center">Tidak ada data</td>
+                </tr>
+              ) : itemSales.map((item, i) => (
+                <tr key={item.name}>
+                  <td className="border border-black px-3 py-2">{i + 1}</td>
+                  <td className="border border-black px-3 py-2">{item.name}</td>
+                  <td className="border border-black px-3 py-2 text-center">{item.quantity}</td>
+                  <td className="border border-black px-3 py-2 text-center">{item.count} Transaksi</td>
+                  <td className="border border-black px-3 py-2 text-right">{formatRupiah(item.revenue)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
