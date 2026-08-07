@@ -854,13 +854,11 @@ export const EditPesanan = () => {
               </div>
             )}
 
-            {/* Jasa Tambahan: hanya tampil untuk satuan Meter */}
-            {isMeter && (
+            {/* {isMeter && (
               <div className="mb-6">
                 <p className="text-[11px] font-extrabold text-[#646A66] uppercase tracking-widest mb-3">Jasa Tambahan (Satuan Meter)</p>
                 <div className="grid grid-cols-2 gap-3">
 
-                  {/* Jasa Pasang Kayu */}
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
                     <label className="flex items-center gap-2.5 cursor-pointer">
                       <input
@@ -891,7 +889,6 @@ export const EditPesanan = () => {
                     )}
                   </div>
 
-                  {/* Jasa Lipat Press */}
                   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
                     <label className="flex items-center gap-2.5 cursor-pointer">
                       <input
@@ -924,7 +921,7 @@ export const EditPesanan = () => {
 
                 </div>
               </div>
-            )}
+            )} */}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
               <FormField label="Harga Dasar Barang (Rp) *" isPrice value={currentItem.harga_satuan} onChange={v => handleFieldChange('harga_satuan', v)} required disabled />
