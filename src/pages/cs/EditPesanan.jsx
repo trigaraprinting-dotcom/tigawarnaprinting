@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useOrderActions } from '../../hooks/useOrders';
 import { collection, query, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
-import { ChevronLeft, Save, Hammer, Layers, Ruler } from 'lucide-react';
+import { ChevronLeft, Save, Hammer, Layers, Ruler, User } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 const EMPTY_ORDER = {
@@ -135,43 +135,45 @@ export const EditPesanan = () => {
             }));
           }
 
+          const serviceItemsLoaded = fetchedItems.filter(it =>
+            it.item_type === 'design_service' ||
+            it.item_type === 'service' ||
+            it.product_unit === 'Layanan' ||
+            it.product_satuan === 'Layanan' ||
+            (it.product_name === 'Jasa Desain' && it.needs_design)
+          );
+
+          const productItemsLoaded = fetchedItems.filter(it =>
+            !serviceItemsLoaded.includes(it)
+          );
+
           const inferredDesignOnly =
             data.order_type === 'design_only' ||
-            (fetchedItems.length > 0 && fetchedItems.every(it => it.item_type === 'design_service' || it.item_type === 'service'));
+            (fetchedItems.length > 0 && productItemsLoaded.length === 0);
 
           let serviceType = 'Jasa Desain';
           let customServiceType = '';
           let designPrice = data.design_price || '';
-          let fetchedServices = [];
-          
-          if (inferredDesignOnly && fetchedItems.length > 0) {
-            const firstItem = fetchedItems[0];
-            if (isDesignServiceItem(firstItem)) {
-              serviceType = 'Jasa Desain';
-              designPrice = data.design_price || firstItem.design_price || '';
-            } else if (['Jasa Lipat Press', 'Jasa Pasang Kayu', 'Jasa Cutting'].includes(firstItem.product_name)) {
-              serviceType = firstItem.product_name;
-              designPrice = firstItem.harga_satuan || '';
-            } else {
-              serviceType = 'Lainnya';
-              customServiceType = firstItem.product_name || '';
-              designPrice = firstItem.harga_satuan || '';
-            }
 
-            // Convert items array back to services array format for design_only orders
-            fetchedServices = fetchedItems.map(item => {
-              const isDesign = item.kategori_produk === 'Jasa Desain' || isDesignServiceItem(item) || item.needs_design;
-              const knownService = ['Jasa Lipat Press', 'Jasa Pasang Kayu', 'Jasa Cutting'].includes(item.product_name);
-              return {
-                item_type: isDesign ? 'design_service' : (item.item_type || 'service'),
-                service_type: isDesign ? 'Jasa Desain' : (knownService ? item.product_name : 'Lainnya'),
-                custom_service_type: !isDesign && !knownService ? (item.product_name || '') : '',
-                product_name: item.product_name || '',
-                designer_email: item.designer_email || '',
-                harga_jasa: isDesign ? (item.design_price || item.harga_jasa || 0) : (item.harga_satuan || item.harga_jasa || 0),
-                file_name: item.file_name || '',
-              };
-            });
+          const fetchedServices = serviceItemsLoaded.map(item => {
+            const isDesign = item.kategori_produk === 'Jasa Desain' || isDesignServiceItem(item) || item.needs_design;
+            const knownService = ['Jasa Lipat Press', 'Jasa Pasang Kayu', 'Jasa Cutting'].includes(item.product_name);
+            return {
+              item_type: isDesign ? 'design_service' : (item.item_type || 'service'),
+              service_type: isDesign ? 'Jasa Desain' : (knownService ? item.product_name : 'Lainnya'),
+              custom_service_type: !isDesign && !knownService ? (item.product_name || '') : '',
+              product_name: item.product_name || '',
+              designer_email: item.designer_email || '',
+              harga_jasa: isDesign ? (item.design_price || item.harga_jasa || 0) : (item.harga_satuan || item.harga_jasa || 0),
+              file_name: item.file_name || '',
+            };
+          });
+
+          if (fetchedServices.length > 0) {
+            const firstSvc = fetchedServices[0];
+            serviceType = firstSvc.service_type;
+            customServiceType = firstSvc.custom_service_type;
+            if (firstSvc.service_type === 'Jasa Desain') designPrice = firstSvc.harga_jasa;
           }
 
           setForm({
@@ -179,7 +181,7 @@ export const EditPesanan = () => {
             ...data,
             order_type: inferredDesignOnly ? 'design_only' : (data.order_type || 'product'),
             kategori_produk: inferredDesignOnly ? DESIGN_ONLY_CATEGORY : (data.kategori_produk || ''),
-            items: fetchedItems,
+            items: productItemsLoaded,
             quantity: data.quantity || '',
             panjang: data.panjang || '',
             lebar: data.lebar || '',
@@ -481,31 +483,63 @@ export const EditPesanan = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (isDesignOnly) {
-      let finalServices = [...(form.services || [])];
-      if (serviceEditingIndex !== null) {
-        const serviceName = currentService.service_type === 'Lainnya'
-          ? currentService.custom_service_type
-          : currentService.service_type;
-        finalServices[serviceEditingIndex] = { ...currentService, product_name: serviceName };
-      } else if (
-        currentService.harga_jasa &&
-        (currentService.service_type !== 'Jasa Desain' || currentService.designer_email) &&
-        (currentService.service_type !== 'Lainnya' || currentService.custom_service_type)
-      ) {
-        const serviceName = currentService.service_type === 'Lainnya'
-          ? currentService.custom_service_type
-          : currentService.service_type;
-        finalServices.push({ ...currentService, product_name: serviceName });
-      }
+    let finalServices = [...(form.services || [])];
+    if (serviceEditingIndex !== null) {
+      const serviceName = currentService.service_type === 'Lainnya'
+        ? currentService.custom_service_type
+        : currentService.service_type;
+      finalServices[serviceEditingIndex] = { ...currentService, product_name: serviceName };
+    } else if (
+      currentService.harga_jasa &&
+      (currentService.service_type !== 'Jasa Desain' || currentService.designer_email) &&
+      (currentService.service_type !== 'Lainnya' || currentService.custom_service_type)
+    ) {
+      const serviceName = currentService.service_type === 'Lainnya'
+        ? currentService.custom_service_type
+        : currentService.service_type;
+      finalServices.push({ ...currentService, product_name: serviceName });
+    }
 
-      if (!form.customer_name || finalServices.length === 0) {
-        setAddMsg('Pastikan nama klien dan jasa sudah terisi');
-        return;
-      }
+    let finalItems = [...(form.items || [])];
+    if (editingIndex !== null) {
+      finalItems[editingIndex] = { ...currentItem };
+    } else if (currentItem.product_name) {
+      finalItems.push({ ...currentItem });
+    }
 
-      // Convert services to items format
-      const items = finalServices.map((svc) => ({
+    if (!form.customer_name) {
+      setAddMsg('Pastikan nama klien sudah terisi');
+      return;
+    }
+
+    if (finalItems.length === 0 && finalServices.length === 0) {
+      setAddMsg('Pastikan barang atau jasa pesanan sudah terisi');
+      return;
+    }
+
+    try {
+      const productItems = finalItems.map(it => {
+        const pVal = it.panjang ? Number(it.panjang) : null;
+        const lVal = it.lebar ? Number(it.lebar) : null;
+        const kelilingVal = (pVal && lVal) ? 2 * (pVal + lVal) : 0;
+        return {
+          ...it,
+          harga_satuan: Number(it.harga_satuan) || 0,
+          quantity: Number(it.quantity) || 0,
+          panjang: pVal,
+          lebar: lVal,
+          keliling: kelilingVal,
+          ongkos_potong: Number(it.ongkos_potong) || 0,
+          product_unit: it.product_unit || it.product_satuan || 'Pcs',
+          design_price: it.needs_design ? Number(it.design_price || 0) : 0,
+          jasa_pasang_kayu: it.jasa_pasang_kayu || false,
+          harga_pasang_kayu: it.jasa_pasang_kayu ? (Number(it.harga_pasang_kayu) || 0) : 0,
+          jasa_lipat_press: it.jasa_lipat_press || false,
+          harga_lipat_press: it.jasa_lipat_press ? (Number(it.harga_lipat_press) || 0) : 0,
+        };
+      });
+
+      const serviceItems = finalServices.map(svc => ({
         item_type: svc.service_type === 'Jasa Desain' ? 'design_service' : (svc.item_type || 'service'),
         kategori_produk: svc.service_type === 'Jasa Desain' ? 'Jasa Desain' : 'Jasa Lainnya',
         product_name: svc.product_name,
@@ -528,157 +562,67 @@ export const EditPesanan = () => {
         harga_lipat_press: 0,
       }));
 
-      const subtotal = calculateOrderTotal(items, []);
+      const combinedItems = [...productItems, ...serviceItems];
+      const hasProducts = productItems.length > 0;
+      const orderType = hasProducts ? 'product' : 'design_only';
+
+      const subtotal = calculateOrderTotal(productItems, finalServices);
       const discountVal = Number(form.discount_value) || 0;
       const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
       const finalDiscountAmount = Math.min(discountAmount, subtotal);
       const totalPrice = subtotal - finalDiscountAmount;
-      const isAnyDesign = items.some(it => it.needs_design);
-      const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
-      const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
 
-      try {
-        await editOrder(id, {
-          customer_name: form.customer_name,
-          customer_phone: form.customer_phone,
-          order_type: 'design_only',
-          kategori_produk: 'Jasa Desain',
-          product_name: items[0]?.product_name || 'Layanan',
-          product_id: null,
-          product_unit: 'Layanan',
-          file_name: items[0]?.file_name || '-',
-          items,
-          quantity: items.length,
-          needs_design: isAnyDesign,
-          designer_email: isAnyDesign ? fallbackDesigner : null,
-          design_price: isAnyDesign ? sumDesignPrice : 0,
-          discount_type: form.discount_type || 'nominal',
-          discount_value: Number(form.discount_value) || 0,
-          discount_amount: finalDiscountAmount,
-          total_price: totalPrice,
-          profit: totalPrice,
-          dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
-          status: form.status === 'pending' || form.status === 'awaiting_dp'
-                  ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
-                  : form.status,
-          notes: form.notes,
-          cs_email: user?.email || 'Unknown',
-        });
-        setAddMsg('✓ Pesanan berhasil diperbarui!');
-        setTimeout(() => {
-          navigate('/cs/dashboard');
-        }, 1500);
-      } catch (err) {
-        setAddMsg('Error: ' + err.message);
-      }
-    } else {
-      // For product orders, use existing logic
-      let finalItems = [...(form.items || [])];
-      if (editingIndex !== null) {
-        finalItems[editingIndex] = { ...currentItem };
-      } else if (currentItem.product_name) {
-        finalItems.push({ ...currentItem });
-      }
+      let totalCost = 0;
+      productItems.forEach(it => {
+        const costPerUnit = Number(it.product_cost_per_unit || 0);
+        const pVal = Number(it.panjang) || 0;
+        const lVal = Number(it.lebar) || 0;
+        const qty = Number(it.quantity) || 0;
+        if (pVal > 0 && lVal > 0) {
+          totalCost += (pVal * lVal) * costPerUnit * qty;
+        } else {
+          totalCost += costPerUnit * qty;
+        }
+      });
+      const profit = totalPrice - totalCost;
 
-      if (!form.customer_name || finalItems.length === 0 || !form.kategori_produk) {
-        setAddMsg('Pastikan barang pesanan sudah terisi');
-        return;
-      }
+      const isAnyDesign = combinedItems.some(it => it.needs_design);
+      const sumDesignPrice = combinedItems.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
+      const fallbackDesigner = combinedItems.find(it => it.needs_design && it.designer_email)?.designer_email || null;
+      const firstFileName = combinedItems.find(it => it.file_name && it.file_name !== '-')?.file_name || '-';
 
-      try {
-        const items = (finalItems && finalItems.length > 0) ? finalItems.map(it => {
-          const pVal = it.panjang ? Number(it.panjang) : null;
-          const lVal = it.lebar ? Number(it.lebar) : null;
-          const kelilingVal = (pVal && lVal) ? 2 * (pVal + lVal) : 0;
-          return {
-            ...it,
-            harga_satuan: Number(it.harga_satuan) || 0,
-            quantity: Number(it.quantity) || 0,
-            panjang: pVal,
-            lebar: lVal,
-            keliling: kelilingVal,
-            ongkos_potong: Number(it.ongkos_potong) || 0,
-            product_unit: it.product_unit || it.product_satuan || 'Pcs',
-            design_price: it.needs_design ? Number(it.design_price || 0) : 0,
-            jasa_pasang_kayu: it.jasa_pasang_kayu || false,
-            harga_pasang_kayu: it.jasa_pasang_kayu ? (Number(it.harga_pasang_kayu) || 0) : 0,
-            jasa_lipat_press: it.jasa_lipat_press || false,
-            harga_lipat_press: it.jasa_lipat_press ? (Number(it.harga_lipat_press) || 0) : 0,
-          };
-        }) : [{
-          product_name: form.product_name,
-          harga_satuan: Number(form.harga_satuan) || 0,
-          quantity: Number(form.quantity) || 0,
-          panjang: form.panjang ? Number(form.panjang) : null,
-          lebar: form.lebar ? Number(form.lebar) : null,
-          ongkos_potong: Number(form.ongkos_potong) || 0,
-          product_cost_per_unit: Number(form.product_cost_per_unit) || 0,
-          product_id: form.product_id || null,
-          product_satuan: form.product_satuan || null,
-          product_unit: form.product_satuan || 'Pcs',
-          file_name: form.file_name || '',
-          needs_design: form.needs_design || false,
-          designer_email: form.designer_email || '',
-          design_price: form.needs_design ? Number(form.design_price || 0) : 0,
-        }];
-
-        const subtotal = calculateOrderTotal(items, []);
-        const discountVal = Number(form.discount_value) || 0;
-        const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
-        const finalDiscountAmount = Math.min(discountAmount, subtotal);
-        const totalPrice = subtotal - finalDiscountAmount;
-
-        let totalCost = 0;
-        items.forEach(it => {
-          const costPerUnit = Number(it.product_cost_per_unit || 0);
-          const pVal = Number(it.panjang) || 0;
-          const lVal = Number(it.lebar) || 0;
-          const qty = Number(it.quantity) || 0;
-          if (pVal > 0 && lVal > 0) {
-            totalCost += (pVal * lVal) * costPerUnit * qty;
-          } else {
-            totalCost += costPerUnit * qty;
-          }
-        });
-        const profit = totalPrice - totalCost;
-
-        const isAnyDesign = items.some(it => it.needs_design);
-        const sumDesignPrice = items.reduce((s, it) => s + (it.needs_design ? Number(it.design_price || 0) : 0), 0);
-        const fallbackDesigner = items.find(it => it.needs_design && it.designer_email)?.designer_email || null;
-
-        await editOrder(id, {
-          customer_name: form.customer_name,
-          customer_phone: form.customer_phone,
-          order_type: 'product',
-          kategori_produk: form.kategori_produk,
-          product_name: items[0]?.product_name || form.product_name || '-',
-          product_id: items[0]?.product_id || form.product_id || null,
-          product_unit: items[0]?.product_unit || items[0]?.product_satuan || form.product_satuan || 'Pcs',
-          file_name: items[0]?.file_name || form.file_name || '-',
-          items,
-          quantity: items.reduce((s, it) => s + Number(it.quantity || 0), 0),
-          needs_design: isAnyDesign,
-          designer_email: isAnyDesign ? fallbackDesigner : null,
-          design_price: isAnyDesign ? sumDesignPrice : 0,
-          discount_type: form.discount_type || 'nominal',
-          discount_value: Number(form.discount_value) || 0,
-          discount_amount: finalDiscountAmount,
-          total_price: totalPrice,
-          profit,
-          dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
-          status: form.status === 'pending' || form.status === 'awaiting_dp'
-                  ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
-                  : form.status,
-          notes: form.notes,
-          cs_email: user?.email || 'Unknown',
-        });
-        setAddMsg('✓ Pesanan berhasil diperbarui!');
-        setTimeout(() => {
-          navigate('/cs/dashboard');
-        }, 1500);
-      } catch (err) {
-        setAddMsg('Error: ' + err.message);
-      }
+      await editOrder(id, {
+        customer_name: form.customer_name,
+        customer_phone: form.customer_phone,
+        order_type: orderType,
+        kategori_produk: hasProducts ? (form.kategori_produk || productItems[0]?.kategori_produk || 'Umum') : 'Jasa Desain',
+        product_name: combinedItems[0]?.product_name || form.product_name || '-',
+        product_id: combinedItems[0]?.product_id || form.product_id || null,
+        product_unit: combinedItems[0]?.product_unit || 'Pcs',
+        file_name: firstFileName,
+        items: combinedItems,
+        quantity: combinedItems.length,
+        needs_design: isAnyDesign,
+        designer_email: isAnyDesign ? fallbackDesigner : null,
+        design_price: isAnyDesign ? sumDesignPrice : 0,
+        discount_type: form.discount_type || 'nominal',
+        discount_value: Number(form.discount_value) || 0,
+        discount_amount: finalDiscountAmount,
+        total_price: totalPrice,
+        profit,
+        dp_amount: form.dp_amount ? Number(form.dp_amount) : null,
+        status: form.status === 'pending' || form.status === 'awaiting_dp'
+                ? ((Number(form.dp_amount) || 0) > 0 ? 'awaiting_dp' : 'pending')
+                : form.status,
+        notes: form.notes,
+        cs_email: user?.email || 'Unknown',
+      });
+      setAddMsg('✓ Pesanan berhasil diperbarui!');
+      setTimeout(() => {
+        navigate('/cs/dashboard');
+      }, 1500);
+    } catch (err) {
+      setAddMsg('Error: ' + err.message);
     }
   };
 
@@ -696,7 +640,21 @@ export const EditPesanan = () => {
   } else if (currentItem.product_name) {
     displayItems.push({ ...currentItem });
   }
-  const subtotal = isDesignOnly ? calculateOrderTotal([], form.services) : calculateOrderTotal(displayItems, []);
+
+  const displayServices = [...(form.services || [])];
+  if (serviceEditingIndex !== null) {
+    const serviceName = currentService.service_type === 'Lainnya'
+      ? currentService.custom_service_type
+      : currentService.service_type;
+    displayServices[serviceEditingIndex] = { ...currentService, product_name: serviceName };
+  } else if (currentService.harga_jasa && (currentService.service_type !== 'Lainnya' || currentService.custom_service_type)) {
+    const serviceName = currentService.service_type === 'Lainnya'
+      ? currentService.custom_service_type
+      : currentService.service_type;
+    displayServices.push({ ...currentService, product_name: serviceName });
+  }
+
+  const subtotal = calculateOrderTotal(displayItems, displayServices);
   const discountVal = Number(form.discount_value) || 0;
   const discountAmount = form.discount_type === 'percent' ? Math.round(subtotal * (discountVal / 100)) : discountVal;
   const finalDiscountAmount = Math.min(discountAmount, subtotal);
@@ -1129,247 +1087,176 @@ export const EditPesanan = () => {
                 {/* Rincian Perhitungan */}
                 {(subtotal > 0) && (
                   <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 text-[12px] font-medium text-slate-600 space-y-2.5 shadow-sm">
-                    <p className="font-extrabold text-[#1A1D1B] text-[11px] uppercase tracking-widest mb-1 border-b border-slate-100 pb-2">Rincian Perhitungan</p>
+                    <div className="border-b border-slate-100 pb-3 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <p className="font-extrabold text-[#1A1D1B] text-[11px] uppercase tracking-widest">Rincian Perhitungan</p>
+                      <div className="inline-flex items-center gap-2 bg-[#EAF4EF] px-3 py-1.5 rounded-xl border border-[#347B5A]/20 shadow-xs w-fit">
+                        <User size={13} className="text-[#347B5A]" />
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Customer:</span>
+                        <span className="text-xs font-extrabold text-[#1A1D1B]">{form.customer_name || '-'}</span>
+                      </div>
+                    </div>
 
-                    {isDesignOnly && form.services.length > 0 ? (
-                      <div className="space-y-2">
-                        {form.services.map((svc, i) => (
-                          <div key={i} className="flex justify-between items-center text-slate-500">
+                    <div className="space-y-3">
+                      {/* Product items */}
+                      {displayItems.filter(it => !isDesignServiceItem(it)).map((it, i) => {
+                        const p = Number(it.panjang) || 0;
+                        const l = Number(it.lebar) || 0;
+                        const qty = Math.max(1, Number(it.quantity) || 1);
+                        const harga = Number(it.harga_satuan) || 0;
+                        const luas = p > 0 && l > 0 ? p * l : 0;
+                        const itemTotal = Number(calculateItemTotal(it));
+                        return (
+                          <div key={`prod-${i}`} className={`flex justify-between items-start text-slate-500 ${editingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
                             <div>
-                              <div className="font-semibold text-slate-700">{i + 1}. {svc.product_name}</div>
-                              <div className="text-xs">
-                                {svc.service_type === 'Jasa Desain' && svc.designer_email ? `Desainer: ${svc.designer_email}` : ''}
+                              <div className="font-semibold text-slate-700">{i+1}. {it.product_name} {editingIndex === i ? '(Sedang diedit)' : ''}</div>
+                              <div className="text-xs text-slate-500 font-medium">
+                                Nama File: <span className="font-bold text-slate-700">{it.file_name || '-'}</span>
+                              </div>
+                              <div className="text-xs text-slate-400">
+                                {luas > 0
+                                  ? `(${p}×${l}=${luas}) × Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`
+                                  : `Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`}
+                              </div>
+                            </div>
+                            <div className="font-bold text-slate-700">Rp {itemTotal.toLocaleString('id-ID')}</div>
+                          </div>
+                        );
+                      })}
+
+                      {/* Service items */}
+                      {displayServices.map((svc, i) => {
+                        const productCount = displayItems.filter(it => !isDesignServiceItem(it)).length;
+                        return (
+                          <div key={`svc-${i}`} className={`flex justify-between items-start text-slate-500 ${serviceEditingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
+                            <div>
+                              <div className="font-semibold text-slate-700">{productCount + i + 1}. {svc.product_name} {serviceEditingIndex === i ? '(Sedang diedit)' : ''}</div>
+                              <div className="text-xs text-slate-500 font-medium">
+                                Nama File: <span className="font-bold text-slate-700">{svc.file_name || '-'}</span>
+                              </div>
+                              <div className="text-xs text-slate-400">
+                                {svc.service_type === 'Jasa Desain' && svc.designer_email ? `Desainer: ${svc.designer_email}` : 'Jasa / Layanan'}
                               </div>
                             </div>
                             <div className="font-bold text-slate-700">Rp {Number(svc.harga_jasa || 0).toLocaleString('id-ID')}</div>
                           </div>
-                        ))}
-                        <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
-                          <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
-                            <span>Subtotal</span>
-                            <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
-                          </div>
-                          {finalDiscountAmount > 0 && (
-                            <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
-                              <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
-                              <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                            <span>Total Keseluruhan</span>
-                            <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ) : !isDesignOnly && displayItems.length > 0 ? (
-                      <div className="space-y-2">
-                        {displayItems.filter(it => !isDesignServiceItem(it)).map((it, i) => {
-                          const p = Number(it.panjang) || 0;
-                          const l = Number(it.lebar) || 0;
-                          const qty = Math.max(1, Number(it.quantity) || 1);
-                          const harga = Number(it.harga_satuan) || 0;
-                          const luas = p > 0 && l > 0 ? p * l : 0;
-                          const itemTotal = Number(calculateItemTotal(it));
+                        );
+                      })}
+
+                      {(() => {
+                        const totalCutting = displayItems.reduce((s, it) => s + (Number(it.ongkos_potong) || 0), 0);
+                        const totalCuttingQty = displayItems.filter(it => Number(it.ongkos_potong) > 0).length;
+                        if (totalCutting > 0) {
                           return (
-                            <div key={i} className={`flex justify-between items-center text-slate-500 ${editingIndex === i ? "font-bold text-[#607d6e]" : ""}`}>
-                              <div>
-                                <div className="font-semibold text-slate-700">{i+1}. {it.product_name} {editingIndex === i ? '(Sedang diedit)' : ''}</div>
-                                <div className="text-xs">
-                                  {luas > 0
-                                    ? `(${p}×${l}=${luas}) × Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`
-                                    : `Rp ${harga.toLocaleString('id-ID')} × ${qty} = Rp ${itemTotal.toLocaleString('id-ID')}`}
-                                </div>
-                              </div>
-                              <div className="font-bold text-slate-700">Rp {itemTotal.toLocaleString('id-ID')}</div>
+                            <div className="flex justify-between items-center text-slate-500">
+                              <span>Jasa Cutting ({totalCuttingQty}x)</span>
+                              <span className="font-bold text-slate-700">Rp {totalCutting.toLocaleString('id-ID')}</span>
                             </div>
                           );
-                        })}
+                        }
+                        return null;
+                      })()}
 
-                        {(() => {
-                          const totalCutting = displayItems.reduce((s, it) => s + (Number(it.ongkos_potong) || 0), 0);
-                          const totalCuttingQty = displayItems.filter(it => Number(it.ongkos_potong) > 0).length;
-                          if (totalCutting > 0) {
-                            return (
-                              <div className="flex justify-between items-center text-slate-500">
-                                <span>Jasa Cutting ({totalCuttingQty}x)</span>
-                                <span className="font-bold text-slate-700">Rp {totalCutting.toLocaleString('id-ID')}</span>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-
-                        {(() => {
-                          const totalDesign = displayItems.reduce((s, it) => s + (it.needs_design ? Number(it.design_price) || 0 : 0), 0);
-                          const totalDesignQty = displayItems.filter(it => it.needs_design && Number(it.design_price) > 0).length;
-                          if (totalDesign > 0) {
-                            return (
-                              <div className="flex justify-between items-center text-slate-500">
-                                <span>Biaya Jasa Desain ({totalDesignQty}x)</span>
-                                <span className="font-bold text-slate-700">Rp {totalDesign.toLocaleString('id-ID')}</span>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-
-                        {(() => {
-                          const breakdown = displayItems
-                            .filter(it => it.jasa_pasang_kayu)
-                            .map(it => {
-                              const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
-                              const qtyNum = Math.max(1, Number(it.quantity) || 1);
-                              const price = Number(it.harga_pasang_kayu) || 0;
-                              const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
-                              return {
-                                name: it.product_name,
-                                price,
-                                qtyNum,
-                                perimeter: perimeter > 0 ? perimeter : 1,
-                                itemTotal,
-                              };
-                            });
-                          const totalPasangKayu = breakdown.reduce((s, it) => s + it.itemTotal, 0);
-                          if (totalPasangKayu > 0) {
-                            return (
-                              <div className="space-y-2 rounded-lg border border-amber-100 bg-amber-50 p-3">
-                                <div className="flex justify-between items-center text-amber-700">
-                                  <span className="font-semibold flex items-center gap-1.5"><Hammer size={12} className="text-amber-600" /> Jasa Pasang Kayu</span>
-                                  <span className="font-bold">Rp {totalPasangKayu.toLocaleString('id-ID')}</span>
-                                </div>
-                                {breakdown.map((item, idx) => (
-                                  <div key={idx} className="text-[11px] text-amber-700">
-                                    {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-
-                        {(() => {
-                          const breakdown = displayItems
-                            .filter(it => it.jasa_lipat_press)
-                            .map(it => {
-                              const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
-                              const qtyNum = Math.max(1, Number(it.quantity) || 1);
-                              const price = Number(it.harga_lipat_press) || 0;
-                              const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
-                              return {
-                                name: it.product_name,
-                                price,
-                                qtyNum,
-                                perimeter: perimeter > 0 ? perimeter : 1,
-                                itemTotal,
-                              };
-                            });
-                          const totalLipatPress = breakdown.reduce((s, it) => s + it.itemTotal, 0);
-                          if (totalLipatPress > 0) {
-                            return (
-                              <div className="space-y-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
-                                <div className="flex justify-between items-center text-blue-700">
-                                  <span className="font-semibold flex items-center gap-1.5"><Layers size={12} className="text-blue-600" /> Jasa Lipat Press</span>
-                                  <span className="font-bold">Rp {totalLipatPress.toLocaleString('id-ID')}</span>
-                                </div>
-                                {breakdown.map((item, idx) => (
-                                  <div key={idx} className="text-[11px] text-blue-700">
-                                    {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-
-                        <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
-                          <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
-                            <span>Subtotal</span>
-                            <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
-                          </div>
-                          {finalDiscountAmount > 0 && (
-                            <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
-                              <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
-                              <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
+                      {(() => {
+                        const totalDesign = displayItems.reduce((s, it) => s + (it.needs_design ? Number(it.design_price) || 0 : 0), 0);
+                        const totalDesignQty = displayItems.filter(it => it.needs_design && Number(it.design_price) > 0).length;
+                        if (totalDesign > 0) {
+                          return (
+                            <div className="flex justify-between items-center text-slate-500">
+                              <span>Biaya Jasa Desain ({totalDesignQty}x)</span>
+                              <span className="font-bold text-slate-700">Rp {totalDesign.toLocaleString('id-ID')}</span>
                             </div>
-                          )}
-                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                            <span>Total Keseluruhan</span>
-                            <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
+                          );
+                        }
+                        return null;
+                      })()}
+
+                      {(() => {
+                        const breakdown = displayItems
+                          .filter(it => it.jasa_pasang_kayu)
+                          .map(it => {
+                            const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
+                            const qtyNum = Math.max(1, Number(it.quantity) || 1);
+                            const price = Number(it.harga_pasang_kayu) || 0;
+                            const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
+                            return {
+                              name: it.product_name,
+                              price,
+                              qtyNum,
+                              perimeter: perimeter > 0 ? perimeter : 1,
+                              itemTotal,
+                            };
+                          });
+                        const totalPasangKayu = breakdown.reduce((s, it) => s + it.itemTotal, 0);
+                        if (totalPasangKayu > 0) {
+                          return (
+                            <div className="space-y-2 rounded-lg border border-amber-100 bg-amber-50 p-3">
+                              <div className="flex justify-between items-center text-amber-700">
+                                <span className="font-semibold flex items-center gap-1.5"><Hammer size={12} className="text-amber-600" /> Jasa Pasang Kayu</span>
+                                <span className="font-bold">Rp {totalPasangKayu.toLocaleString('id-ID')}</span>
+                              </div>
+                              {breakdown.map((item, idx) => (
+                                <div key={idx} className="text-[11px] text-amber-700">
+                                  {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
+
+                      {(() => {
+                        const breakdown = displayItems
+                          .filter(it => it.jasa_lipat_press)
+                          .map(it => {
+                            const perimeter = it.panjang && it.lebar ? 2 * (Number(it.panjang) + Number(it.lebar)) : 0;
+                            const qtyNum = Math.max(1, Number(it.quantity) || 1);
+                            const price = Number(it.harga_lipat_press) || 0;
+                            const itemTotal = price * qtyNum * (perimeter > 0 ? perimeter : 1);
+                            return {
+                              name: it.product_name,
+                              price,
+                              qtyNum,
+                              perimeter: perimeter > 0 ? perimeter : 1,
+                              itemTotal,
+                            };
+                          });
+                        const totalLipatPress = breakdown.reduce((s, it) => s + it.itemTotal, 0);
+                        if (totalLipatPress > 0) {
+                          return (
+                            <div className="space-y-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                              <div className="flex justify-between items-center text-blue-700">
+                                <span className="font-semibold flex items-center gap-1.5"><Layers size={12} className="text-blue-600" /> Jasa Lipat Press</span>
+                                <span className="font-bold">Rp {totalLipatPress.toLocaleString('id-ID')}</span>
+                              </div>
+                              {breakdown.map((item, idx) => (
+                                <div key={idx} className="text-[11px] text-blue-700">
+                                  {item.name}: Rp {item.price.toLocaleString('id-ID')} × {item.qtyNum} × {item.perimeter} = Rp {item.itemTotal.toLocaleString('id-ID')}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
+
+                      <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
+                        <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
+                          <span>Subtotal</span>
+                          <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
+                        </div>
+                        {finalDiscountAmount > 0 && (
+                          <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
+                            <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
+                            <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
                           </div>
+                        )}
+                        <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
+                          <span>Total Keseluruhan</span>
+                          <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
                         </div>
                       </div>
-                    ) : (
-                      // fallback: single item preview (legacy)
-                      <div>
-                        {needsDimensions && luas > 0 && (
-                          <div className="flex justify-between items-center text-slate-500">
-                            <span>Luas ({form.panjang} × {form.lebar} {dimUnit})</span>
-                            <span className="font-bold text-slate-700">{luas} {dimUnit}²</span>
-                          </div>
-                        )}
-
-                        {needsDimensions && keliling > 0 && (
-                          <div className="flex justify-between items-center text-slate-500">
-                            <span className="flex items-center gap-1">
-                              Keliling (2 × ({form.panjang} + {form.lebar}))
-                              <span className="text-[10px] bg-blue-50 text-blue-500 font-bold px-1.5 py-0.5 rounded-md ml-1">Info</span>
-                            </span>
-                            <span className="font-bold text-blue-600">{keliling} {dimUnit}</span>
-                          </div>
-                        )}
-
-                        <div className="flex justify-between items-center text-slate-500">
-                          {needsDimensions && luas > 0 ? (
-                            <>
-                              <span>Harga (Luas × Harga Dasar × Jumlah)</span>
-                              <span className="font-bold text-slate-700">
-                                {luas} × Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span>Harga Dasar × Jumlah</span>
-                              <span className="font-bold text-slate-700">
-                                Rp {(Number(form.harga_satuan) || 0).toLocaleString('id-ID')} × {form.quantity}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        {isLembar && Number(form.ongkos_potong) > 0 && (
-                          <div className="flex justify-between items-center text-slate-500">
-                            <span>Ongkos Potong ✂️</span>
-                            <span className="font-bold text-slate-700">Rp {(Number(form.ongkos_potong) || 0).toLocaleString('id-ID')}</span>
-                          </div>
-                        )}
-
-                        {form.needs_design && (
-                          <div className="flex justify-between items-center text-slate-500">
-                            <span>Biaya Jasa Desain</span>
-                            <span className="font-bold text-slate-700">Rp {(Number(form.design_price) || 0).toLocaleString('id-ID')}</span>
-                          </div>
-                        )}
-
-                        <div className="pt-2.5 mt-2 border-t border-slate-100 space-y-1.5">
-                          <div className="flex justify-between items-center text-slate-500 text-[11px] font-semibold">
-                            <span>Subtotal</span>
-                            <span>Rp {Number(subtotal).toLocaleString('id-ID')}</span>
-                          </div>
-                          {finalDiscountAmount > 0 && (
-                            <div className="flex justify-between items-center text-red-500 text-[11px] font-semibold">
-                              <span>Diskon {form.discount_type === 'percent' ? `(${form.discount_value}%)` : ''}</span>
-                              <span>- Rp {Number(finalDiscountAmount).toLocaleString('id-ID')}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100 text-[#1A1D1B] font-extrabold text-[13px]">
-                            <span>Total Keseluruhan</span>
-                            <span className="text-[#347B5A]">Rp {Number(displayTotalPrice).toLocaleString('id-ID')}</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>
