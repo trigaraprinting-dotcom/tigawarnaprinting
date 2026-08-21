@@ -269,13 +269,7 @@ export const EditPesanan = () => {
     }));
   };
 
-  /**
-   * Formula baru:
-   *   - Jika ada dimensi (panjang & lebar): luas × hargaDasar × qty
-   *   - Jika tidak ada dimensi: hargaDasar × qty
-   *   + ongkos_potong (opsional, hanya satuan Lembar)
-   *   + design_price (jika butuh desain)
-   */
+
   const getItemPerimeter = (item) => {
     const p = Number(item.panjang) || 0;
     const l = Number(item.lebar) || 0;
@@ -353,7 +347,7 @@ export const EditPesanan = () => {
     }));
   };
 
-  const availableProducts = products.filter(p => p.kategori === form.kategori_produk);
+  const availableProducts = products.filter(p => p.kategori === form.kategori_produk).sort((a, b) => a.nama.localeCompare(b.nama));
 
   const needsDimensions = ['Meter (m)', 'Centimeter (cm)', 'Custom'].includes(currentItem.product_jenis_ukuran);
   const dimUnit = currentItem.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm';
@@ -743,7 +737,7 @@ export const EditPesanan = () => {
                           className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
                         >
                           <option value="">-- Pilih Desainer --</option>
-                          {designers.map(d => (
+                          {[...designers].sort((a, b) => a.email.localeCompare(b.email)).map(d => (
                             <option key={d.id} value={d.email}>{d.email}</option>
                           ))}
                         </select>
@@ -968,7 +962,7 @@ export const EditPesanan = () => {
                         className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all"
                       >
                         <option value="">-- Pilih Desainer --</option>
-                        {designers.map(d => (
+                        {[...designers].sort((a, b) => a.email.localeCompare(b.email)).map(d => (
                           <option key={d.id} value={d.email}>{d.email}</option>
                         ))}
                       </select>

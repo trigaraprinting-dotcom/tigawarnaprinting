@@ -5,7 +5,29 @@ import {
 import { db } from '../../firebase/firebaseConfig';
 import { useAuth } from '../../contexts/AuthContext';
 import { Modal } from '../../components/Modal';
-import { Plus, Edit2, Trash2, Package, Tag, Box, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2, Package, Tag, Box, Search, Filter } from 'lucide-react';
+
+// Color palette for categories - cycles through these for dynamic assignment
+const CATEGORY_COLORS = [
+  { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
+  { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
+  { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
+  { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', dot: 'bg-purple-500' },
+  { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
+  { bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
+  { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
+  { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' },
+  { bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200', dot: 'bg-teal-500' },
+  { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200', dot: 'bg-pink-500' },
+  { bg: 'bg-lime-50', text: 'text-lime-700', border: 'border-lime-200', dot: 'bg-lime-500' },
+  { bg: 'bg-fuchsia-50', text: 'text-fuchsia-700', border: 'border-fuchsia-200', dot: 'bg-fuchsia-500' },
+];
+
+const getCategoryColor = (categoryName, allCategories) => {
+  const sortedNames = [...new Set(allCategories.map(c => c.nama))].sort();
+  const idx = sortedNames.indexOf(categoryName);
+  return CATEGORY_COLORS[idx >= 0 ? idx % CATEGORY_COLORS.length : 0];
+};
 
 export const ProdukPage = () => {
   const { role } = useAuth();
@@ -17,6 +39,7 @@ export const ProdukPage = () => {
   const [editProduct, setEditProduct] = useState(null);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterCategory, setFilterCategory] = useState('');
   const [msg, setMsg] = useState('');
   const [deleteProduct, setDeleteProduct] = useState(null);
 
@@ -136,10 +159,13 @@ export const ProdukPage = () => {
     setDeleteProduct(null);
   };
 
-  const filteredProducts = products.filter(p => 
-    p.nama?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.kategori?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredProducts = products.filter(p => {
+    const matchesSearch = !searchTerm || 
+      p.nama?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.kategori?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesCategory = !filterCategory || p.kategori === filterCategory;
+    return matchesSearch && matchesCategory;
+  });
 
   return (
     <div className="w-full max-w-[1400px] mb-10 pb-2 md:pb-0 space-y-6">
@@ -161,6 +187,20 @@ export const ProdukPage = () => {
               onChange={e => setSearchTerm(e.target.value)}
               className="w-full sm:w-64 pl-10 pr-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm transition-all"
             />
+          </div>
+
+          <div className="relative flex-1 sm:flex-none">
+            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+            <select
+              value={filterCategory}
+              onChange={e => setFilterCategory(e.target.value)}
+              className="w-full sm:w-48 pl-10 pr-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-[#607d6e] outline-none text-sm font-semibold text-[#1A1D1B] transition-all appearance-none cursor-pointer"
+            >
+              <option value="">Semua Kategori</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.nama}>{c.nama}</option>
+              ))}
+            </select>
           </div>
 
           {canManage && (
@@ -217,9 +257,15 @@ export const ProdukPage = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#607d6e] bg-[#EAF4EF] px-2.5 py-1 rounded-lg uppercase tracking-wider">
-                        <Tag size={12} /> {p.kategori}
-                      </span>
+                      {(() => {
+                        const color = getCategoryColor(p.kategori, categories);
+                        return (
+                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${color.text} ${color.bg} border ${color.border} px-2.5 py-1 rounded-lg uppercase tracking-wider`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                            {p.kategori}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-6 py-4 text-right font-semibold text-slate-500">
                       Rp {p.harga_asli?.toLocaleString('id-ID')}
