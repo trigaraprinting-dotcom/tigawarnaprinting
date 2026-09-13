@@ -289,49 +289,62 @@ export const LaporanPage = () => {
   const itemSales = useMemo(() => {
     const salesMap = {};
     accrualOrders.forEach(o => {
-      if (o.items && o.items.length > 0) {
-        o.items.forEach(it => {
-          const name = it.product_name || 'Tidak Diketahui';
-          const qty = Number(it.quantity || 0);
-          const hargaSatuan = Number(it.harga_satuan) || 0;
-          const p = Number(it.panjang) || 0;
-          const l = Number(it.lebar) || 0;
-          let revenue = 0;
-          if (p > 0 && l > 0) {
-            revenue = p * l * hargaSatuan * qty;
-          } else {
-            revenue = hargaSatuan * qty;
-          }
-
-          if (!salesMap[name]) {
-            salesMap[name] = { name, quantity: 0, revenue: 0, count: 0 };
-          }
-          salesMap[name].quantity += qty;
-          salesMap[name].revenue += revenue;
-          salesMap[name].count += 1;
-        });
-      } else {
-        const name = o.product_name || 'Tidak Diketahui';
-        const qty = Number(o.quantity || 0);
-        const hargaSatuan = Number(o.harga_satuan || o.product_sell_price || 0);
-        const p = Number(o.panjang) || 0;
-        const l = Number(o.lebar) || 0;
+      const processItem = (it) => {
+        const name = it.product_name || 'Tidak Diketahui';
+        const qty = Number(it.quantity || 0);
+        const hargaSatuan = Number(it.harga_satuan || it.product_sell_price || 0);
+        const p = Number(it.panjang) || 0;
+        const l = Number(it.lebar) || 0;
+        const jenisUkuran = (it.product_jenis_ukuran || '').trim();
+        const isCm = jenisUkuran === 'Centimeter (cm)' || (p > 10 && l > 10 && p * l > 100);
+        const isMeteran = p > 0 && l > 0;
+        const areaFactor = isMeteran ? (isCm ? (p * l / 10000) : (p * l)) : 0;
+        const itemM2 = isMeteran ? areaFactor * qty : 0;
         let revenue = 0;
-        if (p > 0 && l > 0) {
-          revenue = p * l * hargaSatuan * qty;
+        if (isMeteran) {
+          revenue = areaFactor * hargaSatuan * qty;
         } else {
           revenue = hargaSatuan * qty;
         }
 
+        const rawSatuan = (it.product_satuan || it.product_unit || it.satuan || '').trim();
+
         if (!salesMap[name]) {
-          salesMap[name] = { name, quantity: 0, revenue: 0, count: 0 };
+          salesMap[name] = {
+            name,
+            quantity: 0,
+            totalM2: 0,
+            revenue: 0,
+            count: 0,
+            isMeteran: false,
+            satuan: rawSatuan || 'Pcs'
+          };
         }
+
         salesMap[name].quantity += qty;
+        if (isMeteran) {
+          salesMap[name].totalM2 += itemM2;
+          salesMap[name].isMeteran = true;
+        }
+        if (rawSatuan && (salesMap[name].satuan === 'Pcs' || !salesMap[name].satuan)) {
+          salesMap[name].satuan = rawSatuan;
+        }
         salesMap[name].revenue += revenue;
         salesMap[name].count += 1;
+      };
+
+      if (o.items && o.items.length > 0) {
+        o.items.forEach(it => processItem(it));
+      } else {
+        processItem(o);
       }
     });
-    return Object.values(salesMap).sort((a, b) => b.quantity - a.quantity);
+
+    return Object.values(salesMap).sort((a, b) => {
+      const valB = b.isMeteran ? b.totalM2 : b.quantity;
+      const valA = a.isMeteran ? a.totalM2 : a.quantity;
+      return valB - valA || b.revenue - a.revenue;
+    });
   }, [accrualOrders]);
 
   const filteredItemSales = useMemo(() => {
@@ -396,13 +409,20 @@ export const LaporanPage = () => {
 
     const itemSalesBody = itemSales.length === 0
       ? [['Tidak ada data', '', '', '', '']]
-      : itemSales.map((item, i) => [
-        i + 1,
-        item.name,
-        item.quantity,
-        `${item.count} Transaksi`,
-        formatRupiah(item.revenue)
-      ]);
+      : itemSales.map((item, i) => {
+        let qtyLabel = `${item.quantity.toLocaleString('id-ID')} ${item.satuan || 'Pcs'}`;
+        if (item.isMeteran) {
+          const m2Str = item.totalM2.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+          qtyLabel = `${m2Str} m²`;
+        }
+        return [
+          i + 1,
+          item.name,
+          qtyLabel,
+          `${item.count} Transaksi`,
+          formatRupiah(item.revenue)
+        ];
+      });
 
     autoTable(pdf, {
       ...commonStyles,
@@ -796,7 +816,15 @@ export const LaporanPage = () => {
                           </td>
                           <td className="px-6 py-4 font-bold text-[#1A1D1B]">{item.name}</td>
                           <td className="px-6 py-4">
-                            <span className="font-black text-[13px] bg-slate-100 text-slate-600 px-3 py-1 rounded-lg border border-slate-200">{item.quantity}</span>
+                            {item.isMeteran ? (
+                              <span className="font-black text-[13px] bg-[#EAF4EF] text-[#347B5A] px-3 py-1 rounded-lg border border-[#347B5A]/20">
+                                {item.totalM2.toLocaleString('id-ID', { maximumFractionDigits: 2 })} m²
+                              </span>
+                            ) : (
+                              <span className="font-black text-[13px] bg-slate-100 text-slate-600 px-3 py-1 rounded-lg border border-slate-200">
+                                {item.quantity.toLocaleString('id-ID')} {item.satuan || 'Pcs'}
+                              </span>
+                            )}
                           </td>
                           <td className="px-6 py-4 font-semibold text-slate-500">{item.count} Transaksi</td>
                           <td className="px-6 py-4 font-black text-[#347B5A]">{formatRupiah(item.revenue)}</td>
