@@ -372,12 +372,12 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           })()}
 
           {/* Catatan Pesanan */}
-          {orderToPrint.notes && orderToPrint.notes.trim() && (
+          {/* {orderToPrint.notes && orderToPrint.notes.trim() && (
             <div style={{ margin: '6px 0 2px 0', border: '1px dashed black', padding: '4px 6px', fontSize: '8.5pt' }}>
               <span style={{ fontWeight: 'bold' }}>Catatan: </span>
               <span style={{ wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{orderToPrint.notes}</span>
             </div>
-          )}
+          )} */}
         </div>
 
         <div style={S.dash} />
