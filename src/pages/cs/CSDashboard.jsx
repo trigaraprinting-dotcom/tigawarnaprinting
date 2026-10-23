@@ -545,7 +545,7 @@ export const CSDashboard = () => {
                         <div>Harga: <span className="text-[#1A1D1B] font-bold">{formatRupiah(linePrice)}</span></div>
                         {hasDimensions && (
                           <div className="col-span-2 text-[10px] text-slate-400 mt-0.5">
-                            Ukuran: {pVal} × {lVal} m (Luas: {luas.toFixed(2)} m² | Kel: {keliling.toFixed(2)} m)
+                             {pVal} × {lVal} m (Luas: {luas.toFixed(2)} m² | Kel: {keliling.toFixed(2)} m)
                           </div>
                         )}
                       </div>

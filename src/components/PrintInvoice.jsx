@@ -63,8 +63,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   const calcItemTotal = (it) => {
     const harga = Number(it.harga_satuan || it.product_sell_price || 0);
     const qty = Number(it.quantity || 0) || 1;
-    const p = Number(it.panjang || 0) || 0;
-    const l = Number(it.lebar || 0) || 0;
+    const p = Number(it.panjang || it.width || 0) || 0;
+    const l = Number(it.lebar || it.height || 0) || 0;
     if (p > 0 && l > 0) {
       return (p * l) * harga * qty;
     }
@@ -72,8 +72,8 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
   };
 
   const calcPerimeter = (it) => {
-    const p = Number(it.panjang || 0) || 0;
-    const l = Number(it.lebar || 0) || 0;
+    const p = Number(it.panjang || it.width || 0) || 0;
+    const l = Number(it.lebar || it.height || 0) || 0;
     return p > 0 && l > 0 ? 2 * (p + l) : 0;
   };
 
@@ -116,6 +116,19 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           <Row label="Customer" val={(orderToPrint.customer_name || '').toUpperCase()} />
           <Row label="Telp"   val={orderToPrint.customer_phone || '-'} />
           <Row label="Invoice" val={(orderToPrint.invoice_number || `INV${orderToPrint.id?.slice(-6) || '-'}`).toString().toUpperCase()} />
+          {orderToPrint.deadline && (
+            <Row
+              label="Deadline"
+              val={
+                orderToPrint.deadline?.toDate
+                  ? orderToPrint.deadline.toDate().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : String(orderToPrint.deadline)
+              }
+            />
+          )}
+          {orderToPrint.cs_email && (
+            <Row label="CS" val={(orderToPrint.cs_name || orderToPrint.cs_email.split('@')[0]).toUpperCase()} />
+          )}
           <Row label="Kasir"  val={(displayName || 'Kasir/CS').toUpperCase()} />
         </div>
 
@@ -129,13 +142,31 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
               const isService = isStandaloneServiceItem(it);
               const linePrice = isService ? getItemLinePrice(it) : Number(it.harga_satuan || it.product_sell_price || 0);
               const qty = Number(it.quantity) || 1;
+              const p = Number(it.panjang || it.width || 0) || 0;
+              const l = Number(it.lebar || it.height || 0) || 0;
+              const hasDim = p > 0 && l > 0;
+              const dimUnit = it.unit || (it.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm');
+              const luas = hasDim ? p * l : 0;
+              const luasText = hasDim ? Number(luas.toFixed(2)).toString() : '';
+              const unitLabel = it.product_unit || it.product_satuan || '';
               const lineTotal = isService ? (linePrice * qty) : calcItemTotal(it);
               const itemLabel = it.file_name && it.file_name !== '-' ? `${it.file_name} | ${it.product_name}` : it.product_name;
+
               return (
                 <div key={idx} style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
                     {seqIndex}. {itemLabel}
                   </div>
+                  {hasDim && (
+                    <div style={{ paddingLeft: '16px' }}>
+                      {p} x {l} {dimUnit} ({luasText} m2)
+                    </div>
+                  )}
+                  {it.notes && it.notes.trim() && (
+                    <div style={{ paddingLeft: '16px' }}>
+                      Ket: {it.notes}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
                     <span>{formatRupiah(linePrice)} x{qty}</span>
                     <span>{formatRupiah(lineTotal)}</span>
@@ -146,13 +177,27 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
           ) : (
             (() => {
               seqIndex++;
+              const p = Number(orderToPrint.panjang || orderToPrint.width || 0) || 0;
+              const l = Number(orderToPrint.lebar || orderToPrint.height || 0) || 0;
+              const hasDim = p > 0 && l > 0;
+              const dimUnit = orderToPrint.unit || (orderToPrint.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm');
+              const luas = hasDim ? p * l : 0;
+              const luasText = hasDim ? Number(luas.toFixed(2)).toString() : '';
+              const itemLabel = orderToPrint.file_name && orderToPrint.file_name !== '-' ? `${orderToPrint.file_name} | ${orderToPrint.product_name}` : orderToPrint.product_name;
+              const qty = Number(orderToPrint.quantity) || 1;
+
               return (
                 <div style={{ marginBottom: '6px' }}>
                   <div style={{ fontWeight: 'normal' }}>
-                    {seqIndex}. {orderToPrint.file_name && orderToPrint.file_name !== '-' ? `${orderToPrint.file_name} | ${orderToPrint.product_name}` : orderToPrint.product_name}
+                    {seqIndex}. {itemLabel}
                   </div>
+                  {hasDim && (
+                    <div style={{ paddingLeft: '16px' }}>
+                     {p} x {l} {dimUnit} ({luasText} m2)
+                    </div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '16px', marginTop: '2px' }}>
-                    <span>{formatRupiah(unitPrice)} x{orderToPrint.quantity}</span>
+                    <span>{formatRupiah(unitPrice)} x{qty}</span>
                     <span>{formatRupiah(printTotal)}</span>
                   </div>
                 </div>
@@ -325,6 +370,14 @@ export const PrintInvoice = React.forwardRef(({ orderToPrint, displayName }, ref
             }
             return null;
           })()}
+
+          {/* Catatan Pesanan */}
+          {orderToPrint.notes && orderToPrint.notes.trim() && (
+            <div style={{ margin: '6px 0 2px 0', border: '1px dashed black', padding: '4px 6px', fontSize: '8.5pt' }}>
+              <span style={{ fontWeight: 'bold' }}>Catatan: </span>
+              <span style={{ wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{orderToPrint.notes}</span>
+            </div>
+          )}
         </div>
 
         <div style={S.dash} />

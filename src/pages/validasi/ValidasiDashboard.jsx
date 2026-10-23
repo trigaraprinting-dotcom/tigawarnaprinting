@@ -445,7 +445,14 @@ export const ValidasiDashboard = () => {
                         <p className="text-xs font-bold text-[#5a6b82]">{item.quantity} {item.product_unit || 'pcs'}</p>
                       </div>
                       {item.file_name && <p className="text-xs text-slate-400 mb-1">File: {item.file_name}</p>}
-                      {(item.width || item.height) && <p className="text-xs text-slate-400 mb-1">Ukuran: {item.width} × {item.height} {item.unit || 'cm'}</p>}
+                      {(item.panjang || item.lebar || item.width || item.height) && (
+                        <p className="text-xs text-slate-500 mb-1">
+                           {item.panjang || item.width || '-'} × {item.lebar || item.height || '-'} {item.unit || (item.product_jenis_ukuran === 'Centimeter (cm)' ? 'cm' : 'm')}
+                          {(Number(item.panjang || item.width || 0) > 0 && Number(item.lebar || item.height || 0) > 0) && (
+                            <span> ({Number((Number(item.panjang || item.width || 0) * Number(item.lebar || item.height || 0)).toFixed(2))} m²)</span>
+                          )}
+                        </p>
+                      )}
                       {item.jasa_pasang_kayu && <p className="text-xs font-semibold text-indigo-600">+ Jasa Pasang Kayu: {formatRupiah(item.harga_pasang_kayu)}</p>}
                       {item.jasa_lipat_press && <p className="text-xs font-semibold text-rose-600">+ Jasa Lipat/Press: {formatRupiah(item.harga_lipat_press)}</p>}
                     </div>
