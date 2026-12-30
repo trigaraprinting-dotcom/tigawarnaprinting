@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
+import { useActivityLogs, useUsers } from '../../hooks/useFirestoreCache';
 import { db } from '../../firebase/firebaseConfig';
-import { collection, limit, onSnapshot, orderBy, query, doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import { Users, Activity, Clock, CheckCircle2, PackageCheck, Paintbrush, Layers, Trash2, ChevronLeft, ChevronRight, Scissors, Ruler, Wallet } from 'lucide-react';
 
 const formatDateTime = (ts) => {
@@ -43,15 +44,15 @@ const ACTION_LABEL = {
 export const KinerjaPekerjaPage = () => {
   const { orders, loading: ordersLoading } = useOrdersSnapshot({});
 
-  const [logs, setLogs] = useState([]);
-  const [logsLoading, setLogsLoading] = useState(true);
-
   const [activeTab, setActiveTab] = useState('produksi'); // produksi | desainer | cutting
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [actionFilter, setActionFilter] = useState('all');
   const [logPage, setLogPage] = useState(1);
   const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
   const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
+
+  const { data: logs, loading: logsLoading } = useActivityLogs(filterStart, filterEnd);
+  const { data: users } = useUsers();
 
   useEffect(() => {
     setLogPage(1);
@@ -66,27 +67,6 @@ export const KinerjaPekerjaPage = () => {
       alert('Gagal menyembunyikan log');
     }
   };
-
-  const [users, setUsers] = useState([]);
-  const [usersLoading, setUsersLoading] = useState(true);
-
-  useEffect(() => {
-    const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(500));
-    const unsubLogs = onSnapshot(q, (snap) => {
-      setLogs(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLogsLoading(false);
-    });
-    
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
-      setUsers(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setUsersLoading(false);
-    });
-
-    return () => {
-      unsubLogs();
-      unsubUsers();
-    };
-  }, []);
 
   const productionLogs = useMemo(() => {
     return logs.filter(

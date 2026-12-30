@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useOrderActions } from '../../hooks/useOrders';
-import { collection, query, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import { useCategories, useProducts, useUsers } from '../../hooks/useFirestoreCache';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
 import { ChevronLeft, Save, Hammer, Layers, Ruler, User } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -78,11 +79,26 @@ export const EditPesanan = () => {
   const [editingIndex, setEditingIndex] = useState(null);
   const [currentService, setCurrentService] = useState(EMPTY_SERVICE);
   const [serviceEditingIndex, setServiceEditingIndex] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [designers, setDesigners] = useState([]);
-  const [loadingCats, setLoadingCats] = useState(true);
+  const { data: rawCategories, loading: loadingCats } = useCategories();
+  const { data: rawProducts } = useProducts();
+  const { data: rawUsers } = useUsers();
   const [loadingOrder, setLoadingOrder] = useState(true);
+
+  const categories = useMemo(() => {
+    const data = [...rawCategories];
+    data.sort((a, b) => (a.is_default ? -1 : 1) - (b.is_default ? -1 : 1) || (a.nama || '').localeCompare(b.nama || ''));
+    return data;
+  }, [rawCategories]);
+
+  const products = useMemo(
+    () => rawProducts.filter(p => !p.deleted),
+    [rawProducts]
+  );
+
+  const designers = useMemo(
+    () => rawUsers.filter(u => u.role === 'desainer' && u.status !== 'inactive'),
+    [rawUsers]
+  );
   const [addMsg, setAddMsg] = useState('');
 
   const isDesignServiceItem = (item) => {
@@ -230,34 +246,6 @@ export const EditPesanan = () => {
     });
     setAddMsg('');
   };
-
-  useEffect(() => {
-    const qCat = query(collection(db, 'kategori_produksi'));
-    const unsubCat = onSnapshot(qCat, snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      data.sort((a, b) => (a.is_default ? -1 : 1) - (b.is_default ? -1 : 1) || a.nama.localeCompare(b.nama));
-      setCategories(data);
-      setLoadingCats(false);
-    });
-
-    const qProd = query(collection(db, 'produk'));
-    const unsubProd = onSnapshot(qProd, snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => !p.deleted);
-      setProducts(data);
-    });
-
-    const qDes = query(collection(db, 'users'));
-    const unsubDes = onSnapshot(qDes, snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(u => u.role === 'desainer' && u.status !== 'inactive');
-      setDesigners(data);
-    });
-
-    return () => {
-      unsubCat();
-      unsubProd();
-      unsubDes();
-    };
-  }, []);
 
   const handleCategoryChange = (val) => {
     setForm(f => ({

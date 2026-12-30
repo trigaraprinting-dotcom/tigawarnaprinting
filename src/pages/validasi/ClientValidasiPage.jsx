@@ -17,7 +17,7 @@ const formatDate = (ts) => {
 const PAGE_SIZE = 15;
 
 export const ClientValidasiPage = () => {
-  const { orders, loading } = useOrdersSnapshot({});
+  const { orders, loading } = useOrdersSnapshot({ status: 'pending' });
   const { changeStatus, isUpdating } = useOrderActions();
   const { user } = useAuth();
   

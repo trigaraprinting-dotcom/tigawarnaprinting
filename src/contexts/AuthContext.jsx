@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase/firebaseConfig';
+import { clearAllFirestoreCaches } from '../firebase/cacheStore';
 
 const AuthContext = createContext(undefined);
 
@@ -30,6 +31,7 @@ export const AuthProvider = ({ children }) => {
       if (unsubDoc) { unsubDoc(); unsubDoc = null; }
 
       if (!firebaseUser) {
+        clearAllFirestoreCaches();
         setUser(null);
         setRole(null);
         setAssignedStage(null);

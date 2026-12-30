@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, query, orderBy, onSnapshot, limit, doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
+import { useActivityLogs } from '../../hooks/useFirestoreCache';
 import { Activity, Clock, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const formatDate = (ts) => {
@@ -25,22 +26,10 @@ const parseTimestamp = (ts) => {
 };
 
 export const AktivitasPage = () => {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
   const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
-
-  useEffect(() => {
-    // Listen to the last 200 activity logs
-    const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(200));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setLogs(fetchedLogs);
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
+  const { data: logs, loading } = useActivityLogs(filterStart, filterEnd);
 
   const handleHideLog = async (logId) => {
     if (!window.confirm('Sembunyikan log ini dari tampilan? Kinerja pekerja tidak akan terpengaruh.')) return;

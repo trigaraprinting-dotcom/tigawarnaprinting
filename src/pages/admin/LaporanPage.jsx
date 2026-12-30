@@ -1,7 +1,6 @@
-import React, { useMemo, useRef, useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
-import { db } from '../../firebase/firebaseConfig';
-import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { useActivityLogs } from '../../hooks/useFirestoreCache';
 import { StatusBadge } from '../../components/StatusBadge';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -76,7 +75,6 @@ export const LaporanPage = () => {
   const { orders, loading } = useOrdersSnapshot({});
   const tableRef = useRef();
 
-  const [logs, setLogs] = useState([]);
   const [activeTab, setActiveTab] = useState('ikhtisar'); // ikhtisar, performa, transaksi
   const [filterStart, setFilterStart] = useState(() => {
     const d = new Date();
@@ -84,22 +82,9 @@ export const LaporanPage = () => {
     return formatInputDate(d);
   });
   const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
+  const { data: logs } = useActivityLogs(filterStart, filterEnd);
   const [itemSearchQuery, setItemSearchQuery] = useState('');
   const [itemCurrentPage, setItemCurrentPage] = useState(1);
-
-  useEffect(() => {
-    const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(1000));
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        setLogs(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      },
-      (err) => {
-        console.error('Gagal memuat activity logs:', err);
-      }
-    );
-    return unsubscribe;
-  }, []);
 
   const handleFilterStart = (value) => {
     setFilterStart(value);

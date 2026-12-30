@@ -24,7 +24,7 @@ const PRODUCTION_STATUSES = ['cetak', 'finishing', 'packing', 'ready'];
 const PAGE_SIZE = 10;
 
 export const ProduksiDashboard = () => {
-  const { orders, loading } = useOrdersSnapshot({});
+  const { orders, loading } = useOrdersSnapshot({ status: PRODUCTION_STATUSES });
   const { user } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');

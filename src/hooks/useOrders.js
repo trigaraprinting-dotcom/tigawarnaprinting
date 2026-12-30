@@ -1,32 +1,82 @@
 import { useState, useEffect } from 'react';
-import { listenToOrders, createOrder, updateOrderStatus, logActivity, updateOrder } from '../firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
+import { db } from '../firebase/firebaseConfig';
+import { subscribeCachedQuery } from '../firebase/cacheStore';
+import { createOrder, updateOrderStatus, logActivity, updateOrder } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
+
+const getOrderTime = (t) => {
+  if (!t) return 0;
+  if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t.getTime === 'function') return t.getTime();
+  return new Date(t).getTime() || 0;
+};
+
+const getCanonicalOrdersKey = (filters = {}) => {
+  const normalized = {};
+  if (filters.status) {
+    normalized.status = Array.isArray(filters.status)
+      ? [...filters.status].sort()
+      : filters.status;
+  } else if (filters.cs_id) {
+    normalized.cs_id = filters.cs_id;
+  }
+  return `orders|${JSON.stringify(normalized)}`;
+};
+
+const buildOrdersQuery = (filters = {}) => {
+  let q = collection(db, 'orders');
+
+  if (filters.status) {
+    if (Array.isArray(filters.status)) {
+      q = query(q, where('status', 'in', filters.status));
+    } else {
+      q = query(q, where('status', '==', filters.status));
+    }
+  } else if (filters.cs_id) {
+    q = query(q, where('cs_id', '==', filters.cs_id));
+  }
+
+  return q;
+};
+
+const transformOrdersSnapshot = (snapshot) => {
+  const orders = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  // Client-side sort by created_at (descending) to avoid requiring composite indexes
+  orders.sort((a, b) => getOrderTime(b.created_at) - getOrderTime(a.created_at));
+  return orders;
+};
 
 export const useOrdersSnapshot = (filters = {}) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const cacheKey = getCanonicalOrdersKey(filters);
 
   useEffect(() => {
     setLoading(true);
-    try {
-        const unsubscribe = listenToOrders(filters, (data) => {
-            setOrders(data);
-            setLoading(false);
-            setError(null);
-        });
-
-        return () => {
-            if (typeof unsubscribe === 'function') {
-                unsubscribe();
-            }
-        };
-    } catch (err) {
+    const unsubscribe = subscribeCachedQuery(
+      cacheKey,
+      () => buildOrdersQuery(filters),
+      transformOrdersSnapshot,
+      (data) => {
+        setOrders(data);
+        setLoading(false);
+        setError(null);
+      },
+      (err) => {
         setError(err);
         setLoading(false);
-    }
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(filters)]);
+  }, [cacheKey]);
 
   return { orders, loading, error };
 };

@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  collection, getDocs, doc, setDoc, updateDoc, query, orderBy, onSnapshot, deleteDoc, addDoc, serverTimestamp
+  collection, doc, updateDoc, deleteDoc, addDoc, serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePengeluaran } from '../../hooks/useFirestoreCache';
 import { Modal } from '../../components/Modal';
 import {
   TrendingDown, Plus, Trash2, Edit2, Calendar, FileText, DollarSign, Wallet, Eye, X, List, Building
@@ -39,8 +40,7 @@ const parseTimestamp = (ts) => {
 
 export const PengeluaranPage = () => {
   const { role } = useAuth();
-  const [pengeluaran, setPengeluaran] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: pengeluaran, loading } = usePengeluaran();
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [viewItem, setViewItem] = useState(null);
@@ -60,16 +60,6 @@ export const PengeluaranPage = () => {
   const [deleteItem, setDeleteItem] = useState(null);
 
   const canManage = ['admin'].includes(role);
-
-  useEffect(() => {
-    const q = query(collection(db, 'pengeluaran'), orderBy('tanggal', 'desc'));
-    const unsub = onSnapshot(q, snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      setPengeluaran(data);
-      setLoading(false);
-    });
-    return unsub;
-  }, []);
 
   const openAdd = () => {
     setEditItem(null);

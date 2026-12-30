@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { collection, getDocs, updateDoc, doc, onSnapshot } from 'firebase/firestore';
+import React, { useState } from 'react';
+import { updateDoc, doc } from 'firebase/firestore';
 import { db, auth } from '../../firebase/firebaseConfig';
 import { getIdToken } from 'firebase/auth';
 import { useAuth } from '../../contexts/AuthContext';
+import { useUsers } from '../../hooks/useFirestoreCache';
 import { Modal } from '../../components/Modal';
 import {
   Users, Shield, UserCheck, RefreshCw, UserPlus, Trash2,
@@ -77,8 +78,7 @@ async function deleteFirebaseAuthUser(targetUid) {
 
 export const UsersPage = () => {
   const { user: currentUser } = useAuth();
-  const [users, setUsers]         = useState([]);
-  const [loading, setLoading]     = useState(true);
+  const { data: users, loading } = useUsers();
   const [modalType, setModalType] = useState(null); // 'add' | 'role' | 'delete'
   const [selectedUser, setSelectedUser] = useState(null);
   const [newRole, setNewRole]     = useState('');
@@ -88,14 +88,6 @@ export const UsersPage = () => {
   // Add user form
   const [addForm, setAddForm] = useState({ email: '', password: '', role: 'customer_service' });
   const [showPass, setShowPass] = useState(false);
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'users'), snap => {
-      setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-      setLoading(false);
-    });
-    return unsub;
-  }, []);
 
   const showMsg = (text, isError = false) => {
     setMsg({ text, isError });

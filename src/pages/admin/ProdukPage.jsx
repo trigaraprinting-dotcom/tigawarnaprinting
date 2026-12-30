@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  collection, doc, setDoc, updateDoc, query, onSnapshot, getDocs
+  collection, doc, setDoc, updateDoc
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCategories, useProducts } from '../../hooks/useFirestoreCache';
 import { Modal } from '../../components/Modal';
 import { Plus, Edit2, Trash2, Package, Tag, Box, Search, Filter } from 'lucide-react';
 
@@ -31,9 +32,20 @@ const getCategoryColor = (categoryName, allCategories) => {
 
 export const ProdukPage = () => {
   const { role } = useAuth();
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: rawCategories } = useCategories();
+  const { data: rawProducts, loading } = useProducts();
+
+  const categories = useMemo(() => {
+    const cats = rawCategories.filter(c => !c.deleted);
+    cats.sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
+    return cats;
+  }, [rawCategories]);
+
+  const products = useMemo(() => {
+    const prods = rawProducts.filter(p => !p.deleted);
+    prods.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
+    return prods;
+  }, [rawProducts]);
   
   const [showModal, setShowModal] = useState(false);
   const [editProduct, setEditProduct] = useState(null);
@@ -55,31 +67,6 @@ export const ProdukPage = () => {
   });
 
   const canManage = ['admin'].includes(role);
-
-  // Fetch Kategori & Produk
-  useEffect(() => {
-    // Fetch categories
-    const qCat = query(collection(db, 'kategori_produksi'));
-    const unsubCat = onSnapshot(qCat, snap => {
-      const cats = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => !c.deleted);
-      cats.sort((a, b) => a.nama.localeCompare(b.nama));
-      setCategories(cats);
-    });
-
-    // Fetch products
-    const qProd = query(collection(db, 'produk'));
-    const unsubProd = onSnapshot(qProd, snap => {
-      const prods = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => !p.deleted);
-      prods.sort((a, b) => b.created_at?.toMillis() - a.created_at?.toMillis() || 0);
-      setProducts(prods);
-      setLoading(false);
-    });
-
-    return () => {
-      unsubCat();
-      unsubProd();
-    };
-  }, []);
 
   const openAdd = () => {
     setEditProduct(null);

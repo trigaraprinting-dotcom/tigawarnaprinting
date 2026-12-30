@@ -1,9 +1,10 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useOrdersSnapshot } from '../../hooks/useOrders';
+import { useActivityLogs, usePengeluaran } from '../../hooks/useFirestoreCache';
 import { ORDER_STATUS } from '../../firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
 import { db } from '../../firebase/firebaseConfig';
-import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { collection, query, orderBy } from 'firebase/firestore';
 import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts';
 import { seedDummyData, clearDummyData } from '../../utils/seedDummyData';
 import {
@@ -176,8 +177,8 @@ export const AdminDashboard = () => {
   const [filterPeriod, setFilterPeriod] = useState('30 Hari Terakhir');
   const [filterStart, setFilterStart] = useState(() => formatInputDate(new Date(Date.now() - 29 * 86400000)));
   const [filterEnd, setFilterEnd] = useState(() => formatInputDate(new Date()));
-  const [logs, setLogs] = useState([]);
-  const [pengeluaranData, setPengeluaranData] = useState([]);
+  const { data: logs } = useActivityLogs(filterStart, filterEnd);
+  const { data: pengeluaranData } = usePengeluaran();
   const [showHppModal, setShowHppModal] = useState(false);
   const [incomeDetailDate, setIncomeDetailDate] = useState(() => formatInputDate(new Date()));
 
@@ -207,22 +208,6 @@ export const AdminDashboard = () => {
     setFilterStart(start);
     setFilterEnd(end);
   };
-
-  useEffect(() => {
-    const q = query(collection(db, 'activity_logs'), orderBy('created_at', 'desc'), limit(1000));
-    const unsub = onSnapshot(q, (snap) => {
-      setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
-    const q = query(collection(db, 'pengeluaran'), orderBy('tanggal', 'desc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setPengeluaranData(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-    return unsub;
-  }, []);
 
   const todayIncome = useMemo(
     () => computeDayIncome(orders, formatInputDate(new Date())),

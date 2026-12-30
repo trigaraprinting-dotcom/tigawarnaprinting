@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  collection, getDocs, doc, setDoc, updateDoc, deleteField, query, orderBy, onSnapshot,
+  doc, setDoc, updateDoc, deleteField,
 } from 'firebase/firestore';
 import { db } from '../../firebase/firebaseConfig';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCategories } from '../../hooks/useFirestoreCache';
 import { Modal } from '../../components/Modal';
 import {
   Package, Home, Zap, Layers, BookOpen, Sun, Box, Printer,
@@ -17,10 +18,11 @@ const COLOR_OPTIONS = [
   '#607d6e','#5b7fa6','#8b5cf6','#c2773a','#347B5A','#d4a017','#e05a5a','#1A1D1B','#6366f1','#ec4899',
 ];
 
+let hasCheckedSeedCategories = false;
+
 export const KategoriPage = () => {
   const { role }   = useAuth();
-  const [cats, setCats]         = useState([]);
-  const [loading, setLoading]   = useState(true);
+  const { data: rawCats, loading } = useCategories();
   const [showModal, setShowModal] = useState(false);
   const [editCat, setEditCat]   = useState(null);
   const [form, setForm]         = useState({ nama: '', slug: '', color: '#607d6e' });
@@ -29,17 +31,19 @@ export const KategoriPage = () => {
 
   const canManage = ['admin', 'petugas_produksi'].includes(role);
 
+  const cats = useMemo(() => {
+    const copy = [...rawCats];
+    copy.sort((a, b) => (a.is_default ? -1 : 1) - (b.is_default ? -1 : 1) || (a.nama || '').localeCompare(b.nama || ''));
+    return copy;
+  }, [rawCats]);
+
   useEffect(() => {
-    seedDefaultCategories().catch(console.error);
-    const q = query(collection(db, 'kategori_produksi'));
-    const unsub = onSnapshot(q, snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      data.sort((a, b) => (a.is_default ? -1 : 1) - (b.is_default ? -1 : 1) || a.nama.localeCompare(b.nama));
-      setCats(data);
-      setLoading(false);
-    });
-    return unsub;
-  }, []);
+    // Only auto-seed on a truly empty collection (avoids an extra getDocs on every visit)
+    if (!loading && rawCats.length === 0 && !hasCheckedSeedCategories) {
+      hasCheckedSeedCategories = true;
+      seedDefaultCategories().catch(console.error);
+    }
+  }, [loading, rawCats.length]);
 
   const openAdd = () => {
     setEditCat(null);
